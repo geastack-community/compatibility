@@ -40,7 +40,8 @@ test("builds deterministic typed edges and distinguishes internal from external 
         package: "@geastack/core",
         repository: "geastack/core",
         package_directory: "packages/core",
-        npm: { versions: [
+        role: "initial-root",
+        npm: { dist_tags: { latest: "2.0.0" }, versions: [
           { version: "1.0.0", dist: { integrity: "sha512-core" } },
           { version: "2.0.0", dist: { integrity: "sha512-core2" } }
         ] }
@@ -70,6 +71,8 @@ test("builds deterministic typed edges and distinguishes internal from external 
 
   const graph = buildDependencyGraph(snapshot);
   assert.equal(graph.packages.length, 2);
+  assert.equal(graph.packages.find((item) => item.name === "@geastack/core").dist_tags.latest, "2.0.0");
+  assert.equal(graph.packages.find((item) => item.name === "@geastack/core").role, "initial-root");
   assert.equal(graph.edges.length, 5);
   assert.deepEqual(
     graph.edges.filter((edge) => edge.dependency.name === "@geastack/core" && edge.dependency.kind === "runtime")[0].resolution,
