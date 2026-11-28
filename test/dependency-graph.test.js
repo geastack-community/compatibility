@@ -26,6 +26,8 @@ test("supports common npm semver range forms and prerelease gating", () => {
   assert.equal(satisfiesRange("1.2.3+build.2", "1.2.3+build.1"), true);
   assert.equal(satisfiesRange("1.3.0-beta.1", ">=1.3.0-beta.1 <1.4.0"), true);
   assert.equal(satisfiesRange("1.3.0-beta.1", "^1.2.0"), false);
+  assert.equal(satisfiesRange("0.1.21-uart.1", "0.1.21-uart.1"), true);
+  assert.equal(satisfiesRange("0.1.21-uart.2", "0.1.21-uart.1"), false);
   assert.equal(satisfiesRange("1.3.0", "workspace:^1.0.0"), null);
   assert.ok(parseRange(">=1.0.0 <2.0.0"));
 });
