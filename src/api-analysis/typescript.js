@@ -43,6 +43,10 @@ function collectModuleSpecifiers(ts, sourceFile) {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
       node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
       found.push(node.moduleSpecifier.text);
+    } else if (ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      node.moduleReference.expression && ts.isStringLiteralLike(node.moduleReference.expression)) {
+      found.push(node.moduleReference.expression.text);
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) &&
       ts.isStringLiteralLike(node.argument.literal)) {
       found.push(node.argument.literal.text);
