@@ -313,14 +313,62 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
             host
           ).resolvedModule;
           const resolvedFile = resolution?.resolvedFileName ?? null;
+          const providerPackage = resolvedFile ? providerForPath(resolvedFile, providerRoots) : null;
+          const consumerLocal = resolvedFile ? isWithin(consumerRoot, resolvedFile) : false;
+          const selectedInternal = selectedNames.some((name) =>
+            moduleSpecifier === name || moduleSpecifier.startsWith(`${name}/`)
+          );
+          const unresolvedExternal = !resolvedFile && !selectedInternal &&
+            !moduleSpecifier.startsWith(".") && !moduleSpecifier.startsWith("/");
+          const resolvedExternal = resolvedFile && !consumerLocal && !providerPackage && !selectedInternal;
+          const escapedInternal = resolvedFile && !consumerLocal && !providerPackage && selectedInternal;
+          const escapedRelative = resolvedFile && !consumerLocal && !providerPackage &&
+            (moduleSpecifier.startsWith(".") || moduleSpecifier.startsWith("/"));
+
+          if (unresolvedExternal || resolvedExternal) {
+            externalModules.add(moduleSpecifier);
+            incomplete = true;
+            const alreadyReported = diagnostics.some((item) =>
+              item.consumer_package === consumer.package &&
+              item.code === "API_EXTERNAL_MODULE_NOT_ANALYZED" &&
+              item.module === moduleSpecifier
+            );
+            if (!alreadyReported) {
+              diagnostics.push({
+                code: "API_EXTERNAL_MODULE_NOT_ANALYZED",
+                severity: "warning",
+                consumer_package: consumer.package,
+                provider_package: null,
+                file: relative(consumerRoot, sourceFile.fileName).split(sep).join("/"),
+                line: null,
+                column: null,
+                module: moduleSpecifier,
+                message: "Module is outside the selected package artifacts and was not verified"
+              });
+            }
+          } else if (escapedInternal || escapedRelative) {
+            diagnostics.push({
+              code: escapedInternal ? "API_INTERNAL_RESOLUTION_OUTSIDE_ARTIFACTS" : "API_CONSUMER_IMPORT_ESCAPES_ARTIFACT",
+              severity: "error",
+              consumer_package: consumer.package,
+              provider_package: selectedInternal ? moduleSpecifier.split("/").slice(0, moduleSpecifier.startsWith("@") ? 2 : 1).join("/") : null,
+              file: relative(consumerRoot, sourceFile.fileName).split(sep).join("/"),
+              line: null,
+              column: null,
+              module: moduleSpecifier,
+              message: "Module resolved outside the consumer and selected provider artifact roots"
+            });
+          }
+
           references.push({
             consumer_package: consumer.package,
             consumer_version: selected.get(consumer.package),
             file: relative(consumerRoot, sourceFile.fileName).split(sep).join("/"),
             module: moduleSpecifier,
-            provider_package: resolvedFile ? providerForPath(resolvedFile, providerRoots) : null,
+            provider_package: providerPackage,
             resolved_file: resolvedFile,
-            resolution_status: resolvedFile ? "resolved" : "not_resolved"
+            resolution_status: !resolvedFile ? "not_resolved" :
+              providerPackage || consumerLocal ? "resolved" : "external_not_verified"
           });
         }
       }
@@ -335,7 +383,7 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
         consumer_version: selected.get(consumer.package),
         project: prepared.project,
         source_files: prepared.rootNames.length,
-        diagnostics: projectDiagnostics.length,
+        diagnostics: projectRecords.length,
         status: hasErrors ? "failed" : hasUnanalyzedExternal ? "partial" : "passed"
       });
     }
