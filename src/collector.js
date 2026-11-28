@@ -85,6 +85,7 @@ function normalizeManifest(manifest) {
     version: manifest.version ?? null,
     dependencies: manifest.dependencies ?? {},
     peer_dependencies: manifest.peerDependencies ?? {},
+    peer_dependencies_meta: manifest.peerDependenciesMeta ?? {},
     optional_dependencies: manifest.optionalDependencies ?? {},
     dev_dependencies: manifest.devDependencies ?? {}
   };
@@ -98,6 +99,7 @@ function normalizeNpmVersion(manifest, version) {
     published_at: manifest.time?.[version] ?? null,
     dependencies: item.dependencies ?? {},
     peer_dependencies: item.peerDependencies ?? {},
+    peer_dependencies_meta: item.peerDependenciesMeta ?? {},
     optional_dependencies: item.optionalDependencies ?? {},
     dev_dependencies: item.devDependencies ?? {},
     dist: {
