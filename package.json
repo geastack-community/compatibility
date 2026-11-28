@@ -1,0 +1,12 @@
+{
+  "name": "@geastack-community/compatibility",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "collect": "node src/cli.js collect",
+    "test": "node --test"
+  }
+}
