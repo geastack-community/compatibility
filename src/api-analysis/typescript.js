@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { stat } from "node:fs/promises";
 
 function isWithin(parent, child) {
@@ -18,7 +18,7 @@ function flattenMessage(ts, diagnostic) {
 function diagnosticRecord(ts, diagnostic, consumer, consumerRoot, providerRoots) {
   const file = diagnostic.file?.fileName ?? null;
   const provider = file
-    ? providerRoots.find((item) => isWithin(item.path, file))?.package ?? null
+    ? providerRoots.find((item) => item.paths.some((root) => isWithin(root, file)))?.package ?? null
     : null;
   const position = file && diagnostic.start !== undefined
     ? diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start)
@@ -63,7 +63,9 @@ function collectModuleSpecifiers(ts, sourceFile) {
 }
 
 function providerForPath(file, providers) {
-  return providers.find((provider) => isWithin(provider.path, file))?.package ?? null;
+  return providers.find((provider) =>
+    provider.paths.some((root) => isWithin(root, file))
+  )?.package ?? null;
 }
 
 function projectSortKey(project) {
@@ -180,7 +182,12 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
   const artifactByName = new Map(artifacts.packages.map((item) => [item.package, item]));
   const providerRoots = artifacts.packages.map((item) => ({
     package: item.package,
-    path: resolve(item.path)
+    paths: [
+      resolve(item.path),
+      ...(artifacts.output_root
+        ? [resolve(artifacts.output_root, "node_modules", ...item.package.split("/"))]
+        : [])
+    ]
   })).sort((a, b) => compareText(a.package, b.package));
 
   const missingSelectedArtifacts = solution.selected.filter((item) =>
