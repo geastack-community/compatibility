@@ -82,6 +82,8 @@ export function buildDependencyGraph(snapshot) {
         source_id: source.id ?? null,
         repository: source.repository ?? null,
         package_directory: source.package_directory ?? null,
+        role: source.role ?? null,
+        dist_tags: source.npm?.dist_tags ?? {},
         versions: sortVersions(versions.map((item) => item.version))
           .map((version) => versions.find((item) => item.version === version))
       };
