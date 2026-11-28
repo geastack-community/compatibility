@@ -32,7 +32,7 @@ test("collects tags, release metadata, npm versions and source manifest", async 
         html_url: "https://github.com/example/project/releases/tag/v1.0.0"
       }]);
     }
-    if (url === "https://registry.npmjs.org/%40example%2fproject") {
+    if (url === "https://registry.npmjs.org/@example%2fproject") {
       return response({
         "dist-tags": { latest: "1.0.0" },
         time: { "1.0.0": "2026-01-01T00:00:00Z" },
