@@ -201,6 +201,6 @@ export function satisfiesRange(versionValue, range) {
 export function sortVersions(values) {
   return [...values].sort((left, right) => {
     const comparison = compareVersions(left, right);
-    return comparison === null ? left.localeCompare(right) : comparison;
+    return comparison === null ? (left < right ? -1 : left > right ? 1 : 0) : comparison;
   });
 }
