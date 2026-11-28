@@ -50,7 +50,8 @@ The first implementation intentionally does not install or depend on a hosted wo
 ## Snapshot semantics
 
 - A snapshot is a point-in-time observation, not a compatibility verdict.
-- Tag lists and npm version lists are retained rather than truncated to only the latest release.\n- A source match based on manifest version equality does not certify that a tarball was produced from the matching tag; release automation provenance or reproducible artifact comparison is needed for that.
+- Tag lists and npm version lists are retained rather than truncated to only the latest release.
+- A source match based on manifest version equality does not certify that a tarball was produced from the matching tag; release automation provenance or reproducible artifact comparison is needed for that.\n- A source match based on manifest version equality does not certify that a tarball was produced from the matching tag; release automation provenance or reproducible artifact comparison is needed for that.
 - A missing source `package.json` is recorded as `source_manifest_error`; it does not discard the other collected data.
 - A network/API error aborts the run rather than silently producing a partial snapshot.
 - Snapshot files are written through a temporary file and renamed into place to avoid leaving a half-written JSON file.
