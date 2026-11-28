@@ -34,6 +34,7 @@ This is a source-correlation hint, not proof that the npm tarball was built from
 A tag without a package manifest is retained with `package_manifest: null` and `package_manifest_error: "not_found"`. A missing default-branch manifest is handled similarly. Other HTTP errors abort collection instead of silently creating an incomplete snapshot.
 
 GitHub Releases are associated with tags only when `release.tag_name` exactly equals the Git tag name. Each package snapshot also records `repository_release_count` and `unmatched_releases`, so a `release: null` value can be distinguished from a release whose tag name was not present in the repository tag inventory.
+
 ## Requirements
 
 - Node.js 20.19 or newer
