@@ -108,7 +108,7 @@ function matchNpmVersionsToTags(tags, versions) {
     return {
       ...item,
       source_match: matchingTags.length === 1
-        ? { status: "exact_version", tag: matchingTags[0] }
+        ? { status: "manifest_version_match", tag: matchingTags[0] }
         : matchingTags.length > 1
           ? { status: "ambiguous", tags: matchingTags }
           : { status: "unmatched" }
