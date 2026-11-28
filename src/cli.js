@@ -25,7 +25,8 @@ async function main() {
   console.log(`Collected ${snapshot.sources.length} package sources.`);
   console.log(`Latest snapshot: ${outputPath}`);
   if (archivePath !== outputPath) console.log(`Archived snapshot: ${archivePath}`);
-  console.log("Source manifests are from each repository's default branch; historical package manifests are represented by npm version metadata.");
+  console.log("Source manifests are collected from the current default branch and each available Git tag.");
+  console.log("npm-to-tag matches use package.json version equality and do not prove artifact provenance.");
 }
 
 main().catch((error) => {
