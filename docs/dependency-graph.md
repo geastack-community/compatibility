@@ -8,7 +8,7 @@ The graph builder converts a Source Collector snapshot into a package/version gr
 
 Input is the JSON snapshot written by `npm run collect` (schema version 2). The graph output contains:
 
-- one package record per configured npm package, including repository identity and package directory;
+- one package record per configured npm package, including source role, repository identity, package directory, and npm dist-tags;
 - each published npm version, publication timestamp, tarball URL/integrity/shasum, and source-match evidence;
 - matched source tag names, commit SHAs, and tagged manifest versions when the snapshot contains that evidence;
 - directed dependency edges from a specific package version to a named dependency and requested range;
