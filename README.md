@@ -23,6 +23,12 @@ The analyzer is designed as a staged pipeline:
 
 Static analysis is a filter, not a substitute for building and running software. A candidate must never be labelled fully verified merely because dependency or API checks passed.
 
+## Collection cadence
+
+The intended inventory refresh cadence is weekly. Each run should collect the current Git tags/releases and all published npm versions, while compatibility checks should focus on the latest release set and selected historical versions rather than the full Cartesian product. Historical inventory snapshots are retained locally so changes can be compared over time.
+
+The first collector is local-first and does not require GitHub Actions. See [Source collection](docs/source-collector.md) for setup and operation.
+
 ## CI availability
 
 The project must remain useful without hosted CI. Collection, solving, and static analysis should be runnable locally. Integration validation should also have a documented local entry point. Hosted automation can be added later; it is not a prerequisite for development or for recording manually-run evidence.
@@ -36,6 +42,7 @@ Start with `geastack/core` and its direct package consumers. Expand the reposito
 - [Architecture](docs/architecture.md)
 - [Evidence model](docs/evidence-model.md)
 - [Initial source survey](docs/initial-source-survey.md)
+- [Source collection](docs/source-collector.md)
 
 ## Status
 
