@@ -202,13 +202,19 @@ test("reuses repository tag and release inventories for monorepo packages", asyn
       return response({ "dist-tags": {}, versions: { "1.0.0": { dist: {} } } });
     }
     if (url.includes("raw.githubusercontent.com")) {
-      if (url.includes("/packages/a/")) return response(JSON.stringify({ name: "package-a", version: "1.0.0" }));
-      if (url.includes("/packages/b/")) return response(JSON.stringify({ name: "package-b", version: "1.0.0" }));
       if (url.endsWith("/main/packages/a/package.json")) {
         return response(JSON.stringify({ name: "package-a", version: "1.0.0" }));
       }
       if (url.endsWith("/main/packages/b/package.json")) {
         return response(JSON.stringify({ name: "package-b", version: "1.0.0" }));
+      }
+      if (url.includes("/packages/a/")) {
+        return response(JSON.stringify({ name: "package-a", version: "1.0.0" }));
+      }
+      if (url.includes("/packages/b/")) {
+        // The shared repository tag belongs to package-a's 1.0.0 release,
+        // not package-b's package version at the same commit.
+        return response(JSON.stringify({ name: "package-b", version: "0.9.0" }));
       }
     }
     throw new Error(`Unexpected URL: ${url}`);
