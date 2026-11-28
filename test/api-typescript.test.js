@@ -147,3 +147,25 @@ test("does not trust third-party packages merely because the host can resolve th
     await rm(input.root, { recursive: true, force: true });
   }
 });
+
+test("rejects tsconfig path aliases that shadow a selected internal provider artifact", async () => {
+  const input = await fixture("export interface Thing { id: string }\n");
+  const consumerRoot = input.artifacts.packages[0].path;
+  await writeFile(join(consumerRoot, "stub.d.ts"), "export interface Thing { id: number }\n");
+  input.plan.consumers[0].typescript_projects = [{
+    entrypoints: ["index.d.ts"],
+    compiler_options: {
+      baseUrl: ".",
+      paths: { "@scope/provider": ["./stub.d.ts"] }
+    }
+  }];
+  try {
+    const result = await analyzeTypeScriptProjects({ ...input, typescript: ts });
+    assert.equal(result.status, "failed");
+    assert.ok(result.diagnostics.some((item) =>
+      item.code === "API_INTERNAL_RESOLUTION_OUTSIDE_ARTIFACTS"
+    ));
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
