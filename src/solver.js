@@ -87,6 +87,16 @@ function propagate(state, packageByName, edgesBySource, kinds) {
       for (const edge of edgesBySource.get(sourceKey) ?? []) {
         const key = edgeKey(edge);
         if (state.processed.has(key)) continue;
+
+        // Optional peer dependencies constrain the solution only when the peer
+        // package is independently selected or required by another dependency.
+        // Leave the edge unprocessed so a later search assignment can activate it.
+        if (edge.dependency.kind === "peer" && edge.dependency.optional === true &&
+          !state.assignments.has(edge.dependency.name) &&
+          !state.constraints.has(edge.dependency.name)) {
+          continue;
+        }
+
         state.processed.add(key);
         changed = true;
 
