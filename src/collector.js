@@ -144,30 +144,31 @@ export async function collectSources({
 
   for (const source of sources.filter((item) => item.enabled !== false)) {
     const repository = source.repository;
-    let repositoryInfo = repositoryCache.get(repository);
-    if (!repositoryInfo) {
-      const response = await fetchJson(`${GITHUB_API}/repos/${repository}`, {
-        fetchImpl,
-        headers: authHeaders
-      });
-      repositoryInfo = response.data;
-      repositoryCache.set(repository, repositoryInfo);
+    let repositoryData = repositoryCache.get(repository);
+    if (!repositoryData) {
+      const [repositoryResponse, rawTags, releases] = await Promise.all([
+        fetchJson(`${GITHUB_API}/repos/${repository}`, {
+          fetchImpl,
+          headers: authHeaders
+        }),
+        fetchAllPages(`${GITHUB_API}/repos/${repository}/tags?per_page=100`, {
+          fetchImpl,
+          headers: authHeaders
+        }),
+        fetchAllPages(`${GITHUB_API}/repos/${repository}/releases?per_page=100`, {
+          fetchImpl,
+          headers: authHeaders
+        })
+      ]);
+      repositoryData = { info: repositoryResponse.data, tags: rawTags, releases };
+      repositoryCache.set(repository, repositoryData);
     }
 
-    const [rawTags, releases, npmResponse] = await Promise.all([
-      fetchAllPages(`${GITHUB_API}/repos/${repository}/tags?per_page=100`, {
-        fetchImpl,
-        headers: authHeaders
-      }),
-      fetchAllPages(`${GITHUB_API}/repos/${repository}/releases?per_page=100`, {
-        fetchImpl,
-        headers: authHeaders
-      }),
-      fetchJson(`${NPM_REGISTRY}/${encodePackageName(source.package)}`, {
-        fetchImpl,
-        headers: { accept: "application/json" }
-      })
-    ]);
+    const { info: repositoryInfo, tags: rawTags, releases } = repositoryData;
+    const npmResponse = await fetchJson(`${NPM_REGISTRY}/${encodePackageName(source.package)}`, {
+      fetchImpl,
+      headers: { accept: "application/json" }
+    });
 
     const packageDirectory = source.package_directory ?? ".";
     const releaseByTag = new Map(releases.map((release) => [release.tag_name, release]));
