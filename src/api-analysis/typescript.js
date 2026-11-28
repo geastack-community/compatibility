@@ -276,8 +276,10 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
         }
       }
 
-      const hasErrors = projectDiagnostics.some((item) =>
-        item.category === ts.DiagnosticCategory.Error
+      const projectRecords = diagnostics.slice(diagnosticsStart);
+      const hasErrors = projectRecords.some((item) => item.severity === "error");
+      const hasUnanalyzedExternal = projectRecords.some((item) =>
+        item.code === "API_EXTERNAL_MODULE_NOT_ANALYZED"
       );
       projects.push({
         consumer_package: consumer.package,
@@ -285,7 +287,7 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
         project: prepared.project,
         source_files: prepared.rootNames.length,
         diagnostics: projectDiagnostics.length,
-        status: hasErrors ? "failed" : "passed"
+        status: hasErrors ? "failed" : hasUnanalyzedExternal ? "partial" : "passed"
       });
     }
   }
