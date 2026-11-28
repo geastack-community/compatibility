@@ -72,6 +72,14 @@
       "package_directory": "packages/geastack-apple",
       "role": "platform-package",
       "enabled": true
+    },
+    {
+      "id": "compiler",
+      "repository": "geastack/compiler",
+      "package": "@geastack/compiler",
+      "package_directory": ".",
+      "role": "compiler-package",
+      "enabled": true
     }
   ]
 }
