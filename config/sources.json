@@ -208,6 +208,14 @@
       "package_directory": "packages/geajs-apple-swiftui",
       "role": "platform-integration-package",
       "enabled": true
+    },
+    {
+      "id": "create-geastack",
+      "repository": "geastack/cli",
+      "package": "@geastack/create-geastack",
+      "package_directory": "packages/create-geastack",
+      "role": "scaffolding-package",
+      "enabled": true
     }
   ]
 }
