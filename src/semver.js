@@ -30,7 +30,10 @@ function comparePrerelease(left, right) {
     if (a === b) continue;
     const aNumeric = /^\d+$/.test(a);
     const bNumeric = /^\d+$/.test(b);
-    if (aNumeric && bNumeric) return Number(a) < Number(b) ? -1 : 1;
+    if (aNumeric && bNumeric) {
+      if (a.length !== b.length) return a.length < b.length ? -1 : 1;
+      return a < b ? -1 : 1;
+    }
     if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
     return a < b ? -1 : 1;
   }
