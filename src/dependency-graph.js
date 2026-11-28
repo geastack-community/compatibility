@@ -86,10 +86,7 @@ export function buildDependencyGraph(snapshot) {
         const candidates = (targetSource.npm?.versions ?? [])
           .map((candidate) => candidate.version)
           .filter((candidateVersion) => satisfiesRange(candidateVersion, dependency.range) === true);
-        const rangeSupported = satisfiesRange(
-          (targetSource.npm?.versions ?? []).find((candidate) => candidate.version)?.version ?? "0.0.0",
-          dependency.range
-        ) !== null;
+        const rangeSupported = parseRange(dependency.range) !== null;
 
         edges.push({
           from,
