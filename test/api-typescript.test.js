@@ -43,6 +43,7 @@ async function fixture(providerDeclaration) {
     },
     artifacts: {
       status: "artifacts_acquired",
+      output_root: join(root, "artifacts"),
       packages: [
         { package: "@scope/consumer", version: "1.0.0", path: consumer },
         { package: "@scope/provider", version: "1.0.0", path: provider }
@@ -66,6 +67,7 @@ test("passes when consumer declaration imports an API exported by the selected p
     assert.equal(result.projects[0].status, "passed");
     assert.equal(result.references.length, 1);
     assert.equal(result.references[0].module, "@scope/provider");
+    assert.equal(result.references[0].provider_package, "@scope/provider");
   } finally {
     await rm(input.root, { recursive: true, force: true });
   }
