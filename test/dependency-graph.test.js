@@ -49,6 +49,11 @@ test("builds deterministic typed edges and distinguishes internal from external 
         package: "@geastack/engine",
         repository: "geastack/core",
         package_directory: "packages/engine",
+        tags: [{
+          name: "@geastack/engine@1.0.0",
+          commit_sha: "engine-commit",
+          package_manifest: { version: "1.0.0" }
+        }],
         npm: { versions: [{
           version: "1.0.0",
           dependencies: { "@geastack/core": "^1.0.0", "left-pad": "^1.0.0" },
@@ -83,17 +88,48 @@ test("builds deterministic typed edges and distinguishes internal from external 
   );
   assert.equal(graph.packages.find((item) => item.name === "@geastack/engine").versions[0].dist.integrity, "sha512-engine");
   assert.equal(graph.packages.find((item) => item.name === "@geastack/engine").versions[0].source_match.package_tag_match.status, "matched");
+  assert.deepEqual(
+    graph.packages.find((item) => item.name === "@geastack/engine").versions[0].source_tags,
+    [{ name: "@geastack/engine@1.0.0", commit_sha: "engine-commit", package_manifest_version: "1.0.0" }]
+  );
 });
 
 test("keeps unmatched source tags separate from dependency resolution", () => {
   const graph = buildDependencyGraph({
     sources: [
-      { package: "a", npm: { versions: [{ version: "1.0.0", source_match: { package_tag_match: { status: "unmatched" } } }] } },
-      { package: "b", npm: { versions: [{ version: "1.0.0" }] } }
+      {
+        package: "a",
+        npm: { versions: [{
+          version: "1.0.0",
+          dependencies: { b: "^1.0.0" },
+          source_match: { package_tag_match: { status: "unmatched" } }
+        }] }
+      },
+      {
+        package: "b",
+        npm: { versions: [{
+          version: "1.0.0",
+          source_match: { package_tag_match: { status: "unmatched" } }
+        }] }
+      }
     ]
   });
   assert.equal(graph.packages[0].versions[0].source_match.package_tag_match.status, "unmatched");
   assert.equal(graph.packages.length, 2);
+  assert.deepEqual(graph.edges[0].resolution, {
+    type: "internal", status: "satisfied", candidates: ["1.0.0"]
+  });
+});
+
+test("reports an understood range with no available matching version", () => {
+  const graph = buildDependencyGraph({
+    sources: [
+      { package: "a", npm: { versions: [{ version: "1.0.0", dependencies: { b: "^1.0.0" } }] } },
+      { package: "b", npm: { versions: [{ version: "2.0.0" }] } }
+    ]
+  });
+  assert.equal(graph.edges[0].resolution.status, "no_matching_version");
+  assert.deepEqual(graph.edges[0].resolution.candidates, []);
 });
 
 test("rejects duplicate package sources rather than merging their version inventories", () => {
