@@ -26,7 +26,8 @@ async function main() {
   console.log(`Latest snapshot: ${outputPath}`);
   if (archivePath !== outputPath) console.log(`Archived snapshot: ${archivePath}`);
   console.log("Source manifests are collected from the current default branch and each available Git tag.");
-  console.log("npm-to-tag matches use package.json version equality and do not prove artifact provenance.");
+  console.log("npm-to-tag matching reports package-tag names and package manifest versions as separate evidence.");
+  console.log("Source matches do not prove npm tarball provenance.");
 }
 
 main().catch((error) => {
