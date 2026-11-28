@@ -165,3 +165,41 @@ test("paginates tags and leaves ambiguous or unmatched npm versions explicit", a
   assert.deepEqual(source.npm.versions[1].source_match, { status: "unmatched" });
   assert.equal(source.tags[0].package_manifest.version, "1.0.0");
 });
+
+
+test("reuses repository tag and release inventories for monorepo packages", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    if (url.endsWith("/repos/example/monorepo")) return response({ default_branch: "main" });
+    if (url.includes("/tags?")) return response([{ name: "v1.0.0", commit: { sha: "commit-one" } }]);
+    if (url.includes("/releases?")) return response([]);
+    if (url === "https://registry.npmjs.org/package-a") {
+      return response({ "dist-tags": {}, versions: { "1.0.0": { dist: {} } } });
+    }
+    if (url === "https://registry.npmjs.org/package-b") {
+      return response({ "dist-tags": {}, versions: { "1.0.0": { dist: {} } } });
+    }
+    if (url.includes("raw.githubusercontent.com")) {
+      if (url.includes("/packages/a/")) return response(JSON.stringify({ version: "1.0.0" }));
+      if (url.includes("/packages/b/")) return response(JSON.stringify({ version: "1.0.0" }));
+      if (url.endsWith("/main/packages/a/package.json") || url.endsWith("/main/packages/b/package.json")) {
+        return response(JSON.stringify({ version: "1.0.0" }));
+      }
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+
+  const snapshot = await collectSources({
+    sources: [
+      { id: "a", repository: "example/monorepo", package: "package-a", package_directory: "packages/a" },
+      { id: "b", repository: "example/monorepo", package: "package-b", package_directory: "packages/b" }
+    ],
+    fetchImpl,
+    collectedAt: "2026-01-04T00:00:00.000Z"
+  });
+
+  assert.equal(snapshot.sources.length, 2);
+  assert.equal(calls.filter((url) => url.includes("/tags?")).length, 1);
+  assert.equal(calls.filter((url) => url.includes("/releases?")).length, 1);
+});
