@@ -77,7 +77,7 @@ test("downloads, verifies, extracts, and links an exact npm package artifact", a
       version: "1.0.0",
       types: "./index.d.ts"
     }));
-    await writeFile(join(packageRoot, "index.d.ts"), "export interface Value { id: string }\\n");
+    await writeFile(join(packageRoot, "index.d.ts"), "export interface Value { id: string }\n");
     await execFile("tar", ["-czf", archive, "-C", root, "package"]);
     const bytes = await readFile(archive);
     const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
