@@ -1,5 +1,9 @@
 import { parseRange, satisfiesRange, sortVersions } from "./semver.js";
 
+function compareText(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 const DEPENDENCY_KINDS = [
   ["dependencies", "runtime"],
   ["optional_dependencies", "optional"],
@@ -22,9 +26,9 @@ function dependencyEntries(version) {
     }
   }
   return entries.sort((a, b) =>
-    a.name.localeCompare(b.name) ||
-    a.kind.localeCompare(b.kind) ||
-    a.range.localeCompare(b.range)
+    compareText(a.name, b.name) ||
+    compareText(a.kind, b.kind) ||
+    compareText(a.range, b.range)
   );
 }
 
@@ -68,7 +72,7 @@ export function buildDependencyGraph(snapshot) {
   }
 
   const packages = [...sourceByPackage.entries()]
-    .sort(([left], [right]) => left.localeCompare(right))
+    .sort(([left], [right]) => compareText(left, right))
     .map(([name, source]) => {
       const versions = (source.npm?.versions ?? []).map((item) => ({
         version: item.version,
@@ -128,11 +132,11 @@ export function buildDependencyGraph(snapshot) {
   }
 
   edges.sort((a, b) =>
-    a.from.package.localeCompare(b.from.package) ||
-    a.from.version.localeCompare(b.from.version) ||
-    a.dependency.name.localeCompare(b.dependency.name) ||
-    a.dependency.kind.localeCompare(b.dependency.kind) ||
-    a.dependency.range.localeCompare(b.dependency.range)
+    compareText(a.from.package, b.from.package) ||
+    compareText(a.from.version, b.from.version) ||
+    compareText(a.dependency.name, b.dependency.name) ||
+    compareText(a.dependency.kind, b.dependency.kind) ||
+    compareText(a.dependency.range, b.dependency.range)
   );
 
   return {
