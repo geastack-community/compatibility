@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 
 const GITHUB_API = "https://api.github.com";
 const NPM_REGISTRY = "https://registry.npmjs.org";
+const TAG_MANIFEST_CONCURRENCY = 8;
 
 function encodePackageName(name) {
   return name.startsWith("@") ? name.replace("/", "%2f") : encodeURIComponent(name);
@@ -53,6 +54,20 @@ async function fetchAllPages(url, options) {
     next = page.next;
   }
   return values;
+}
+
+async function mapWithConcurrency(items, limit, mapper) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      results[index] = await mapper(items[index], index);
+    }
+  }));
+  return results;
 }
 
 function githubHeaders(token) {
@@ -156,7 +171,7 @@ export async function collectSources({
 
     const packageDirectory = source.package_directory ?? ".";
     const releaseByTag = new Map(releases.map((release) => [release.tag_name, release]));
-    const tags = await Promise.all(rawTags.map(async (tag) => {
+    const tags = await mapWithConcurrency(rawTags, TAG_MANIFEST_CONCURRENCY, async (tag) => {
       let packageManifest = null;
       let manifestError = null;
       try {
@@ -182,7 +197,7 @@ export async function collectSources({
           html_url: release.html_url
         } : null
       };
-    }));
+    });
 
     const npm = npmResponse.data;
     const npmVersions = Object.keys(npm.versions ?? {})
