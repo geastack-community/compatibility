@@ -46,7 +46,7 @@ Non-semver protocols and selectors (for example `workspace:`, git URLs, file pat
 
 ## Limits and next stage
 
-This graph is a direct-edge inventory, not a SAT solver. It does not yet compute transitive closure, select globally consistent version sets, apply platform conditions, interpret `peerDependenciesMeta`, or validate build/runtime behavior. Those belong to later solver and integration stages.
+This graph remains a direct-edge inventory; it does not choose a global version set. The [constraint solver](constraint-solver.md) consumes this graph to compute a dependency-consistent set using transitive constraint propagation and backtracking. Neither the graph nor the solver applies platform conditions, interprets `peerDependenciesMeta`, or validates source/API, build, link, or runtime behavior.
 
 ## Run locally
 
