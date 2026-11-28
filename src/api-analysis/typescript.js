@@ -159,6 +159,11 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
 
   const selected = new Map(solution.selected.map((item) => [item.package, item.version]));
   const selectedNames = [...selected.keys()];
+  for (const artifact of artifacts.packages) {
+    if (selected.get(artifact.package) !== artifact.version) {
+      throw new Error(`Artifact manifest contains an unselected or mismatched package: ${artifact.package}@${artifact.version}`);
+    }
+  }
   const artifactByName = new Map(artifacts.packages.map((item) => [item.package, item]));
   const providerRoots = artifacts.packages.map((item) => ({
     package: item.package,
@@ -332,6 +337,12 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
     frontend: "typescript",
     frontend_version: ts.version,
     selected: solution.selected.map((item) => ({ package: item.package, version: item.version })),
+    artifacts: artifacts.packages.map((item) => ({
+      package: item.package,
+      version: item.version,
+      integrity: item.integrity,
+      verified_integrity: item.verified_integrity
+    })),
     projects,
     references,
     external_modules_not_analyzed: [...externalModules].sort(compareText),
