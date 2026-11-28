@@ -112,13 +112,13 @@ function packageTagVersion(tagName, packageName, isSinglePackageRepository) {
   const packagePrefix = `${packageName}@`;
   if (tagName.startsWith(packagePrefix)) {
     const version = tagName.slice(packagePrefix.length);
-    return /^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version) ? version : null;
+    return /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version) ? version : null;
   }
 
   // Repositories containing one configured package may use conventional vX.Y.Z tags.
   // Never apply this fallback to a monorepo: another package's tag must not be
   // interpreted as a tag for the current package.
-  if (isSinglePackageRepository && /^v?\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(tagName)) {
+  if (isSinglePackageRepository && /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(tagName)) {
     return tagName.startsWith("v") ? tagName.slice(1) : tagName;
   }
   return null;
