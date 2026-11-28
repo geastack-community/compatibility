@@ -10,6 +10,7 @@ Input is the JSON snapshot written by `npm run collect` (schema version 2). The 
 
 - one package record per configured npm package, including repository identity and package directory;
 - each published npm version, publication timestamp, tarball URL/integrity/shasum, and source-match evidence;
+- matched source tag names, commit SHAs, and tagged manifest versions when the snapshot contains that evidence;
 - directed dependency edges from a specific package version to a named dependency and requested range;
 - for dependencies that are also configured GeaStack packages, the versions currently present in the snapshot that satisfy the range.
 
@@ -35,7 +36,7 @@ No category is silently merged into another. If the same package occurs in multi
 - `unsupported_range`: the range uses syntax this implementation does not understand; it is not treated as an incompatibility.
 - `external / not_analyzed`: the dependency is not one of the configured GeaStack packages. It remains visible but is outside this graph's internal resolution scope.
 
-A range with no matching source tag can still be satisfied by a published npm version. Source availability and semver constraint satisfaction are independent facts. The graph carries source-match evidence on version records but never uses it to remove a version from the dependency candidate set.
+A range with no matching source tag can still be satisfied by a published npm version. Source availability and semver constraint satisfaction are independent facts. The graph carries source-match evidence and matched tag commit identities on version records but never uses source availability to remove a version from the dependency candidate set.
 
 ## Semver support
 
