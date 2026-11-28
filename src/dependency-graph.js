@@ -22,7 +22,12 @@ function dependencyEntries(version) {
       if (typeof range !== "string") {
         throw new TypeError(`Expected a string range for ${name}@${version.version}`);
       }
-      entries.push({ name, range, kind });
+      entries.push({
+        name,
+        range,
+        kind,
+        optional: kind === "peer" && version.peer_dependencies_meta?.[name]?.optional === true
+      });
     }
   }
   return entries.sort((a, b) =>
