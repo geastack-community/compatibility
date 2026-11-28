@@ -169,3 +169,41 @@ test("preserves external dependencies without claiming to resolve them", () => {
   assert.equal(result.external_dependencies[0].dependency.name, "left-pad");
   assert.equal(result.external_dependencies[0].status, "not_analyzed");
 });
+
+
+test("does not require an optional peer unless that peer is selected elsewhere", () => {
+  const graph = {
+    packages: [
+      { name: "compiler", versions: [{ version: "1.0.0" }] },
+      { name: "optional-host", versions: [{ version: "1.0.0" }] },
+      { name: "app", versions: [{ version: "1.0.0" }] }
+    ],
+    edges: [
+      {
+        from: { package: "compiler", version: "1.0.0" },
+        dependency: { name: "optional-host", range: "^1.0.0", kind: "peer", optional: true },
+        resolution: { type: "internal", status: "satisfied", candidates: ["1.0.0"] }
+      },
+      {
+        from: { package: "app", version: "1.0.0" },
+        dependency: { name: "compiler", range: "^1.0.0", kind: "runtime", optional: false },
+        resolution: { type: "internal", status: "satisfied", candidates: ["1.0.0"] }
+      }
+    ]
+  };
+
+  const withoutPeer = solveDependencyGraph(graph, {
+    roots: [{ package: "compiler", range: "1.0.0" }]
+  });
+  assert.equal(withoutPeer.status, "constraints_satisfied");
+  assert.deepEqual(withoutPeer.selected.map((item) => item.package), ["compiler"]);
+
+  const withPeer = solveDependencyGraph(graph, {
+    roots: [
+      { package: "compiler", range: "1.0.0" },
+      { package: "optional-host", range: "1.0.0" }
+    ]
+  });
+  assert.equal(withPeer.status, "constraints_satisfied");
+  assert.deepEqual(withPeer.selected.map((item) => item.package), ["compiler", "optional-host"]);
+});
