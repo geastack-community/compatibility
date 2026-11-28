@@ -134,7 +134,8 @@ export async function collectSources({
         { fetchImpl }
       ));
     } catch (error) {
-      sourceManifestError = error.status === 404 ? "not_found" : error.message;
+      if (error.status === 404) sourceManifestError = "not_found";
+      else throw error;
     }
 
     output.push({
