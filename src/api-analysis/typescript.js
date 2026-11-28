@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { stat } from "node:fs/promises";
 
@@ -157,6 +158,10 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
     }
   }
 
+  const solutionSha256 = createHash("sha256").update(JSON.stringify(solution)).digest("hex");
+  if (artifacts.solution_sha256 && artifacts.solution_sha256 !== solutionSha256) {
+    throw new Error("Artifact manifest was created from a different solver result");
+  }
   const selected = new Map(solution.selected.map((item) => [item.package, item.version]));
   const selectedNames = [...selected.keys()];
   for (const artifact of artifacts.packages) {
@@ -170,11 +175,23 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
     path: resolve(item.path)
   })).sort((a, b) => compareText(a.package, b.package));
 
-  const diagnostics = [];
+  const missingSelectedArtifacts = solution.selected.filter((item) =>
+    artifactByName.get(item.package)?.version !== item.version
+  );
+  const diagnostics = missingSelectedArtifacts.map((item) => ({
+    code: "API_SELECTED_ARTIFACT_NOT_ACQUIRED",
+    severity: "warning",
+    consumer_package: item.package,
+    provider_package: null,
+    file: null,
+    line: null,
+    column: null,
+    message: `Selected artifact ${item.package}@${item.version} was not acquired`
+  }));
   const projects = [];
   const references = [];
   const externalModules = new Set();
-  let incomplete = false;
+  let incomplete = missingSelectedArtifacts.length > 0;
 
   for (const consumer of [...plan.consumers].sort((a, b) =>
     compareText(a?.package ?? "", b?.package ?? "")
@@ -336,6 +353,7 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
     status,
     frontend: "typescript",
     frontend_version: ts.version,
+    solution_sha256: solutionSha256,
     selected: solution.selected.map((item) => ({ package: item.package, version: item.version })),
     artifacts: artifacts.packages.map((item) => ({
       package: item.package,
