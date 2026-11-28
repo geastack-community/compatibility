@@ -170,6 +170,7 @@ export async function acquireSelectedArtifacts(solution, options = {}) {
   return {
     schema_version: 1,
     status: "artifacts_acquired",
+    solution_sha256: createHash("sha256").update(JSON.stringify(solution)).digest("hex"),
     output_root: outputRoot,
     packages
   };
