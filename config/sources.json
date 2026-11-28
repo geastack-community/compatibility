@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Seed repositories for the initial compatibility investigation. This is not an exhaustive official package inventory.",
+  "repositories": [
+    {
+      "id": "core",
+      "repository": "geastack/core",
+      "role": "initial-root",
+      "package": "@geastack/core",
+      "enabled": true
+    },
+    {
+      "id": "engine",
+      "repository": "geastack/engine",
+      "role": "direct-or-transitive-dependency",
+      "package": "@geastack/engine",
+      "enabled": true
+    },
+    {
+      "id": "cli",
+      "repository": "geastack/cli",
+      "role": "related-package",
+      "package": "@geastack/cli",
+      "enabled": true
+    },
+    {
+      "id": "windows",
+      "repository": "geastack/windows",
+      "role": "related-platform-package",
+      "package": "@geastack/windows",
+      "enabled": true
+    },
+    {
+      "id": "apple",
+      "repository": "geastack/apple",
+      "role": "related-platform-package",
+      "package": "@geastack/apple",
+      "enabled": true
+    }
+  ]
+}
