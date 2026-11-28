@@ -35,7 +35,7 @@ The project must remain useful without hosted CI. Collection, solving, and stati
 
 ## Initial scope
 
-Start with `geastack/core` and its direct package consumers. Expand the repository inventory only after dependency metadata and source relationships have been inspected. The initial source list is maintained in [config/sources.json](config/sources.json).
+The source inventory covers first-party publishable GeaStack packages across the framework, compiler, tooling, and platform repositories. Analysis should still proceed incrementally, beginning with `geastack/core` and its direct consumers before expanding to the full package graph. The maintained source list is in [config/sources.json](config/sources.json); its discovery policy and manifest survey are documented in [Initial source survey](docs/initial-source-survey.md).
 
 ## Documentation
 
