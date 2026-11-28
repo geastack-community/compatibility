@@ -49,4 +49,4 @@ The source inventory covers first-party publishable GeaStack packages across the
 
 ## Status
 
-Initial scaffolding, local source collector, dependency graph builder, and first constraint solver are implemented. Static API analysis is specified but not yet implemented. No package set is currently certified by this repository. Live inventory collection and compatibility validation remain separate steps.
+Initial scaffolding, local source collector, dependency graph builder, and first constraint solver are implemented. The first local API-analysis slice acquires exact npm artifacts with SHA-2 integrity verification and checks configured TypeScript projects/declaration entrypoints. C/C++ analysis, source-checkout acquisition, third-party dependency acquisition, and integration validation remain future work. No package set is currently certified by this repository.
