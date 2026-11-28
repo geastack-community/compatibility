@@ -1,11 +1,11 @@
-const VERSION_RE = /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$/;
+const VERSION_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 
 export function parseVersion(value) {
   if (typeof value !== "string") return null;
   const match = value.match(VERSION_RE);
   if (!match) return null;
   const prerelease = match[4] ? match[4].split(".") : [];
-  if (prerelease.some((part) => /^\\d+$/.test(part) && part.length > 1 && part.startsWith("0"))) {
+  if (prerelease.some((part) => /^\d+$/.test(part) && part.length > 1 && part.startsWith("0"))) {
     return null;
   }
   return {
@@ -28,8 +28,8 @@ function comparePrerelease(left, right) {
     if (a === undefined) return -1;
     if (b === undefined) return 1;
     if (a === b) continue;
-    const aNumeric = /^\\d+$/.test(a);
-    const bNumeric = /^\\d+$/.test(b);
+    const aNumeric = /^\d+$/.test(a);
+    const bNumeric = /^\d+$/.test(b);
     if (aNumeric && bNumeric) return Number(a) < Number(b) ? -1 : 1;
     if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
     return a < b ? -1 : 1;
@@ -61,7 +61,7 @@ function upperForPartial(parts) {
 
 function parsePartial(value) {
   const normalized = value.replace(/^[v=]/, "");
-  const match = normalized.match(/^(0|[1-9]\\d*|[xX*])(?:\\.(0|[1-9]\\d*|[xX*]))?(?:\\.(0|[1-9]\\d*|[xX*]))?(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$/);
+  const match = normalized.match(/^(0|[1-9]\d*|[xX*])(?:\.(0|[1-9]\d*|[xX*]))?(?:\.(0|[1-9]\d*|[xX*]))?(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/);
   if (!match) return null;
   const raw = [match[1], match[2], match[3]];
   const parts = raw.map((part) => part === undefined || /^[xX*]$/.test(part) ? null : Number(part));
@@ -70,7 +70,7 @@ function parsePartial(value) {
   if (match[4] && parts.some((part) => part === null)) return null;
   const complete = parts.every((part) => part !== null);
   const prerelease = match[4] ? match[4].split(".") : [];
-  if (prerelease.some((part) => /^\\d+$/.test(part) && part.length > 1 && part.startsWith("0"))) return null;
+  if (prerelease.some((part) => /^\d+$/.test(part) && part.length > 1 && part.startsWith("0"))) return null;
   return {
     parts,
     complete,
@@ -84,7 +84,7 @@ function comparator(operator, version) {
 
 function expandToken(token) {
   if (token === "*" || /^[xX]$/.test(token)) return [];
-  const operatorMatch = token.match(/^(\\^|~|>=|<=|>|<|=)?(.+)$/);
+  const operatorMatch = token.match(/^(\^|~|>=|<=|>|<|=)?(.+)$/);
   if (!operatorMatch) return null;
   const operator = operatorMatch[1] ?? "";
   const partial = parsePartial(operatorMatch[2]);
@@ -132,7 +132,7 @@ function expandToken(token) {
 function expandSet(expression) {
   const trimmed = expression.trim();
   if (!trimmed) return null;
-  const hyphen = trimmed.match(/^([^\\s]+)\\s+-\\s+([^\\s]+)$/);
+  const hyphen = trimmed.match(/^([^\s]+)\s+-\s+([^\s]+)$/);
   if (hyphen) {
     const left = parsePartial(hyphen[1]);
     const right = parsePartial(hyphen[2]);
@@ -145,7 +145,7 @@ function expandSet(expression) {
       ...(rightUpper ? [comparator("<", rightUpper)] : [comparator("<=", rightVersion)])
     ];
   }
-  const tokens = trimmed.split(/\\s+/);
+  const tokens = trimmed.split(/\s+/);
   const result = [];
   for (const token of tokens) {
     const expanded = expandToken(token);
