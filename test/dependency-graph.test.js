@@ -84,6 +84,14 @@ test("builds deterministic typed edges and distinguishes internal from external 
     graph.edges.find((edge) => edge.dependency.name === "@geastack/core" && edge.dependency.kind === "optional").resolution,
     { type: "internal", status: "satisfied", candidates: ["2.0.0"] }
   );
+  assert.equal(
+    graph.edges.find((edge) => edge.dependency.name === "@geastack/core" && edge.dependency.kind === "optional").dependency.optional,
+    true
+  );
+  assert.equal(
+    graph.edges.find((edge) => edge.dependency.name === "@geastack/core" && edge.dependency.kind === "peer").dependency.optional,
+    false
+  );
   assert.deepEqual(
     graph.edges.find((edge) => edge.dependency.name === "left-pad").resolution,
     { type: "external", status: "not_analyzed" }
