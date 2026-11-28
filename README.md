@@ -1,0 +1,41 @@
+# GeaStack Compatibility
+
+A community-maintained compatibility registry and analysis toolkit for GeaStack packages.
+
+The goal is to identify **known-compatible package version sets**, not merely list the latest version of each package independently.
+
+> This is an independent community project. It is not an official GeaStack compatibility guarantee.
+
+## Why this exists
+
+GeaStack packages can evolve together. Updating one package at a time may produce a version combination whose dependencies resolve but whose C/C++ APIs no longer agree. A useful compatibility record therefore needs to describe a complete package set and the evidence collected for that exact set.
+
+## Project approach
+
+The analyzer is designed as a staged pipeline:
+
+1. **Collect sources** — discover Git tags/releases and published package artifacts.
+2. **Build dependency constraints** — extract package dependencies and version ranges.
+3. **Generate candidates** — use constraint solving to avoid blindly enumerating the Cartesian product of every package version.
+4. **Check API consistency** — analyze the APIs actually consumed across package boundaries.
+5. **Validate integrations** — build, link, and run tests where an execution environment is available.
+6. **Publish evidence** — record exact versions, source commits, artifact identities, targets, toolchains, and validation outcomes.
+
+Static analysis is a filter, not a substitute for building and running software. A candidate must never be labelled fully verified merely because dependency or API checks passed.
+
+## CI availability
+
+The project must remain useful without hosted CI. Collection, solving, and static analysis should be runnable locally. Integration validation should also have a documented local entry point. Hosted automation can be added later; it is not a prerequisite for development or for recording manually-run evidence.
+
+## Initial scope
+
+Start with `geastack/core` and its direct package consumers. Expand the repository inventory only after dependency metadata and source relationships have been inspected. The initial source list is maintained in [config/sources.json](config/sources.json).
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Evidence model](docs/evidence-model.md)
+
+## Status
+
+Early design and scaffolding. No package set is currently certified by this repository.
