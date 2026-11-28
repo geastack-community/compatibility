@@ -1,12 +1,20 @@
 {
-  "description": "Seed package sources for the initial compatibility investigation. Repository paths are package directories within their source repositories; the inventory is intentionally not exhaustive.",
+  "description": "Seed inventory of first-party, publishable GeaStack packages. Repository paths are package directories within their source repositories. Private applications, examples, demos, documentation, and other non-published repositories are intentionally excluded; the inventory should be audited as the official package ecosystem evolves.",
   "repositories": [
     {
       "id": "core",
       "repository": "geastack/core",
       "package": "@geastack/core",
       "package_directory": "packages/core",
-      "role": "initial-root",
+      "role": "core-monorepo-package",
+      "enabled": true
+    },
+    {
+      "id": "chips",
+      "repository": "geastack/core",
+      "package": "@geastack/chips",
+      "package_directory": "packages/chips",
+      "role": "core-monorepo-package",
       "enabled": true
     },
     {
@@ -54,7 +62,95 @@
       "repository": "geastack/cli",
       "package": "@geastack/cli",
       "package_directory": ".",
-      "role": "related-tooling-package",
+      "role": "tooling-package",
+      "enabled": true
+    },
+    {
+      "id": "targets",
+      "repository": "geastack/targets",
+      "package": "@geastack/targets",
+      "package_directory": ".",
+      "role": "tooling-package",
+      "enabled": true
+    },
+    {
+      "id": "simulator",
+      "repository": "geastack/simulator",
+      "package": "@geastack/simulator",
+      "package_directory": ".",
+      "role": "tooling-package",
+      "enabled": true
+    },
+    {
+      "id": "compiler",
+      "repository": "geastack/compiler",
+      "package": "@geastack/compiler",
+      "package_directory": ".",
+      "role": "compiler-package",
+      "enabled": true
+    },
+    {
+      "id": "node-compat",
+      "repository": "geastack/node-compat",
+      "package": "@geastack/node-compat",
+      "package_directory": ".",
+      "role": "runtime-package",
+      "enabled": true
+    },
+    {
+      "id": "html-renderer",
+      "repository": "geastack/html-renderer",
+      "package": "@geastack/html-renderer",
+      "package_directory": ".",
+      "role": "renderer-package",
+      "enabled": true
+    },
+    {
+      "id": "native-webgl-angle",
+      "repository": "geastack/native-webgl-angle",
+      "package": "@geastack/native-webgl-angle",
+      "package_directory": ".",
+      "role": "native-package",
+      "enabled": true
+    },
+    {
+      "id": "gea3d",
+      "repository": "geastack/gea3d",
+      "package": "@geastack/gea3d",
+      "package_directory": ".",
+      "role": "graphics-package",
+      "enabled": true
+    },
+    {
+      "id": "debugger",
+      "repository": "geastack/debugger",
+      "package": "@geastack/debugger",
+      "package_directory": ".",
+      "role": "tooling-package",
+      "enabled": true
+    },
+    {
+      "id": "parallel",
+      "repository": "geastack/parallel",
+      "package": "@geastack/parallel",
+      "package_directory": ".",
+      "role": "runtime-package",
+      "enabled": true
+    },
+    {
+      "id": "linux",
+      "repository": "geastack/linux",
+      "package": "@geastack/linux",
+      "package_directory": ".",
+      "role": "platform-package",
+      "enabled": true
+    },
+    {
+      "id": "android",
+      "repository": "geastack/android",
+      "package": "@geastack/android",
+      "package_directory": ".",
+      "role": "platform-package",
       "enabled": true
     },
     {
@@ -66,6 +162,22 @@
       "enabled": true
     },
     {
+      "id": "geatsc-plugin-windows-native",
+      "repository": "geastack/windows",
+      "package": "@geastack/geatsc-plugin-windows-native",
+      "package_directory": "packages/geatsc-plugin-windows-native",
+      "role": "platform-plugin-package",
+      "enabled": true
+    },
+    {
+      "id": "vite-plugin-windows-native",
+      "repository": "geastack/windows",
+      "package": "@geastack/vite-plugin-windows-native",
+      "package_directory": "packages/vite-plugin-windows-native",
+      "role": "platform-plugin-package",
+      "enabled": true
+    },
+    {
       "id": "apple",
       "repository": "geastack/apple",
       "package": "@geastack/apple",
@@ -74,11 +186,27 @@
       "enabled": true
     },
     {
-      "id": "compiler",
-      "repository": "geastack/compiler",
-      "package": "@geastack/compiler",
-      "package_directory": ".",
-      "role": "compiler-package",
+      "id": "geatsc-plugin-apple-native",
+      "repository": "geastack/apple",
+      "package": "@geastack/geatsc-plugin-apple-native",
+      "package_directory": "packages/geatsc-plugin-apple-native",
+      "role": "platform-plugin-package",
+      "enabled": true
+    },
+    {
+      "id": "vite-plugin-apple-native",
+      "repository": "geastack/apple",
+      "package": "@geastack/vite-plugin-apple-native",
+      "package_directory": "packages/vite-plugin-apple-native",
+      "role": "platform-plugin-package",
+      "enabled": true
+    },
+    {
+      "id": "apple-swiftui",
+      "repository": "geastack/apple",
+      "package": "@geastack/apple-swiftui",
+      "package_directory": "packages/geajs-apple-swiftui",
+      "role": "platform-integration-package",
       "enabled": true
     }
   ]
