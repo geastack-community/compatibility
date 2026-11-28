@@ -315,13 +315,15 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
           const resolvedFile = resolution?.resolvedFileName ?? null;
           const providerPackage = resolvedFile ? providerForPath(resolvedFile, providerRoots) : null;
           const consumerLocal = resolvedFile ? isWithin(consumerRoot, resolvedFile) : false;
-          const selectedInternal = selectedNames.some((name) =>
+          const selectedProviderName = selectedNames.find((name) =>
             moduleSpecifier === name || moduleSpecifier.startsWith(`${name}/`)
-          );
+          ) ?? null;
+          const selectedInternal = selectedProviderName !== null;
           const unresolvedExternal = !resolvedFile && !selectedInternal &&
             !moduleSpecifier.startsWith(".") && !moduleSpecifier.startsWith("/");
           const resolvedExternal = resolvedFile && !consumerLocal && !providerPackage && !selectedInternal;
-          const escapedInternal = resolvedFile && !consumerLocal && !providerPackage && selectedInternal;
+          const escapedInternal = resolvedFile && selectedInternal && !providerPackage &&
+            (selectedProviderName !== consumer.package || !consumerLocal);
           const escapedRelative = resolvedFile && !consumerLocal && !providerPackage &&
             (moduleSpecifier.startsWith(".") || moduleSpecifier.startsWith("/"));
 
