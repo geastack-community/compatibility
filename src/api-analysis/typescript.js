@@ -322,7 +322,7 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
   );
 
   const hasErrors = diagnostics.some((item) => item.severity === "error");
-  const hasProjects = projects.some((item) => item.status === "passed" || item.status === "failed");
+  const hasProjects = projects.some((item) => item.status === "passed" || item.status === "failed" || item.status === "partial");
   const status = hasErrors ? "failed" : incomplete || !hasProjects
     ? (hasProjects ? "partial" : "not_run")
     : "static_api_passed";
