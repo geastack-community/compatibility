@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 
 const execFile = promisify(execFileCallback);
@@ -151,6 +151,15 @@ export async function acquireSelectedArtifacts(solution, options = {}) {
     } finally {
       await rm(staging, { recursive: true, force: true });
     }
+  }
+
+  // Create a local node_modules view so TypeScript can resolve the selected
+  // package set exactly as a consumer project would, without running install scripts.
+  for (const item of packages) {
+    const segments = packageSegments(item.package);
+    const link = join(outputRoot, "node_modules", ...segments);
+    await mkdir(join(link, ".."), { recursive: true });
+    await symlink(item.path, link, process.platform === "win32" ? "junction" : "dir");
   }
 
   return {
