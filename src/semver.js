@@ -64,7 +64,7 @@ function upperForPartial(parts) {
 
 function parsePartial(value) {
   const normalized = value.replace(/^[v=]/, "");
-  const match = normalized.match(/^(0|[1-9]\d*|[xX*])(?:\.(0|[1-9]\d*|[xX*]))?(?:\.(0|[1-9]\d*|[xX*]))?(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/);
+  const match = normalized.match(/^(0|[1-9]\d*|[xX*])(?:\.(0|[1-9]\d*|[xX*]))?(?:\.(0|[1-9]\d*|[xX*]))?(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/);
   if (!match) return null;
   const raw = [match[1], match[2], match[3]];
   const parts = raw.map((part) => part === undefined || /^[xX*]$/.test(part) ? null : Number(part));
