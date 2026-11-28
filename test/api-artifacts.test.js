@@ -31,3 +31,23 @@ test("accepts npm package archive paths and rejects traversal or non-package roo
   assert.throws(() => validateArchiveEntries("/etc/passwd"), /Unsafe absolute path/);
   assert.throws(() => validateArchiveEntries("other/package.json"), /Unsafe path/);
 });
+
+test("refuses tarball URLs outside the official HTTPS npm registry before fetching", async () => {
+  const solution = {
+    status: "constraints_satisfied",
+    selected: [{
+      package: "@scope/pkg",
+      version: "1.0.0",
+      dist: { tarball: "http://example.com/pkg.tgz", integrity: "sha512-YWJj" }
+    }]
+  };
+  let fetched = false;
+  await assert.rejects(
+    acquireSelectedArtifacts(solution, {
+      outputDir: "unused-artifact-test-output",
+      fetchImpl: async () => { fetched = true; throw new Error("should not fetch"); }
+    }),
+    /Only HTTPS tarballs hosted by registry.npmjs.org/
+  );
+  assert.equal(fetched, false);
+});
