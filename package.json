@@ -9,6 +9,11 @@
     "collect": "node src/cli.js collect",
     "graph": "node src/cli.js graph",
     "test": "node --test",
-    "solve": "node src/cli.js solve"
+    "solve": "node src/cli.js solve",
+    "acquire-artifacts": "node src/cli.js acquire-artifacts",
+    "analyze-api": "node src/cli.js analyze-api"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
   }
 }
