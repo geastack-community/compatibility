@@ -6,7 +6,7 @@ function isWithin(parent, child) {
   return path === "" || (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path));
 }
 
-function flattenMessage(ts, diagnostic) {
+function compareText(left, right) {\n  return left < right ? -1 : left > right ? 1 : 0;\n}\n\nfunction flattenMessage(ts, diagnostic) {
   return ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n");
 }
 
@@ -241,7 +241,7 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
       ));
 
       for (const sourceFile of program.getSourceFiles()) {
-        if (!isWithin(consumerRoot, sourceFile.fileName) || sourceFile.isDeclarationFile) continue;
+        if (!isWithin(consumerRoot, sourceFile.fileName)) continue;
         for (const moduleSpecifier of collectModuleSpecifiers(ts, sourceFile)) {
           const resolution = ts.resolveModuleName(
             moduleSpecifier,
