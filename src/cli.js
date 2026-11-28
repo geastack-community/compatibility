@@ -1,0 +1,30 @@
+#!/usr/bin/env node
+import { collectSources, readSources, writeSnapshot } from "./collector.js";
+
+function argument(name, fallback) {
+  const index = process.argv.indexOf(name);
+  return index >= 0 ? process.argv[index + 1] : fallback;
+}
+
+async function main() {
+  const command = process.argv[2];
+  if (command !== "collect") {
+    console.error("Usage: npm run collect -- [--config config/sources.json] [--output data/snapshots/latest.json]");
+    process.exitCode = 2;
+    return;
+  }
+
+  const configPath = argument("--config", "config/sources.json");
+  const outputPath = argument("--output", "data/snapshots/latest.json");
+  const sources = await readSources(configPath);
+  const snapshot = await collectSources({ sources });
+  await writeSnapshot(snapshot, outputPath);
+  console.log(`Collected ${snapshot.sources.length} package sources.`);
+  console.log(`Snapshot: ${outputPath}`);
+  console.log("Source manifests are from each repository's default branch; historical package manifests are represented by npm version metadata.");
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});
