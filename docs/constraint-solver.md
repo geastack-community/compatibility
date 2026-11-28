@@ -34,9 +34,9 @@ Optional and development edges are preserved but excluded by default:
 - `--include-optional` adds `optional` edges as constraints;
 - `--include-development` adds `development` edges for build/test-oriented solving.
 
-Enabling either category makes its selected internal edges hard constraints for that solve. This first version does not yet model platform-specific optional installation or `peerDependenciesMeta`; callers should choose the policy appropriate to the target environment.
+Enabling either category makes its selected internal edges hard constraints for that solve. Optional peer dependencies are a separate case: they are enforced only when the peer package is independently selected or required elsewhere. If peer constraints are disabled with `--no-peer`, optional peers are recorded as excluded.
 
-External dependencies remain in `external_dependencies` with `not_analyzed`. They are not silently treated as resolved.
+External dependencies in enabled dependency kinds remain in `external_dependencies` with `not_analyzed`. External dependencies in disabled kinds are retained in `excluded_dependencies`, with `resolution_type: "external"` and reason `dependency_kind_not_enabled`. Thus `external_dependencies` counts only external edges in the active solver scope; no external package is claimed to be resolved.
 
 ## Search behavior
 
@@ -80,6 +80,6 @@ In the 2026-11-28 snapshot, `@geastack/engine@0.1.34` declares `@geastack/core@^
 
 - The SemVer evaluator supports the documented subset in [Dependency graph](dependency-graph.md); unsupported syntax fails explicitly.
 - External npm package version resolution is not implemented.
-- Optional platform conditions and peer metadata are not interpreted.
+- Platform-specific optional-installation behavior is not modeled. Optional peer metadata is honored to the extent described above.
 - No source/API compatibility, tarball-to-tag provenance, ABI, build, link, or runtime validation is performed.
 - A successful solve is a dependency-consistent candidate set, not a verified compatibility set.
