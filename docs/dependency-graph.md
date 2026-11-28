@@ -27,7 +27,7 @@ Edges retain their original npm metadata category:
 | `peerDependencies` | `peer` | Host/environment compatibility constraint |
 | `devDependencies` | `development` | Build/test-time dependency, not automatically a consumer install constraint |
 
-No category is silently merged into another. If the same package occurs in multiple fields, separate edges are retained.
+No category is silently merged into another. If the same package occurs in multiple fields, separate edges are retained. The edge-level `optional` boolean is true for every `optionalDependencies` entry and for peer dependencies marked optional in `peerDependenciesMeta`; it is false for ordinary runtime and development dependencies and required peers.
 
 ## Resolution statuses
 
@@ -46,7 +46,7 @@ Non-semver protocols and selectors (for example `workspace:`, git URLs, file pat
 
 ## Limits and next stage
 
-This graph remains a direct-edge inventory; it does not choose a global version set. The [constraint solver](constraint-solver.md) consumes this graph to compute a dependency-consistent set using transitive constraint propagation and backtracking. Neither the graph nor the solver applies platform conditions, interprets `peerDependenciesMeta`, or validates source/API, build, link, or runtime behavior.
+This graph remains a direct-edge inventory; it does not choose a global version set. The [constraint solver](constraint-solver.md) consumes this graph to compute a dependency-consistent set using transitive constraint propagation and backtracking. The graph records optional peer metadata from `peerDependenciesMeta`; the solver uses it to avoid requiring an optional peer unless that package is independently selected or required elsewhere. Platform-specific optional-installation behavior is not modeled. Neither stage validates source/API, build, link, or runtime behavior.
 
 ## Run locally
 
