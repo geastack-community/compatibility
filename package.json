@@ -8,6 +8,7 @@
   "scripts": {
     "collect": "node src/cli.js collect",
     "graph": "node src/cli.js graph",
-    "test": "node --test"
+    "test": "node --test",
+    "solve": "node src/cli.js solve"
   }
 }
