@@ -32,6 +32,25 @@ function sourceMatch(value) {
   return value?.source_match ?? null;
 }
 
+function sourceTagsForVersion(source, version) {
+  const evidence = sourceMatch(version) ?? {};
+  const names = new Set();
+  for (const match of [evidence.package_tag_match, evidence.manifest_version_match]) {
+    if (match?.status === "matched" && match.tag) names.add(match.tag);
+    if (match?.status === "ambiguous" && Array.isArray(match.tags)) {
+      for (const name of match.tags) names.add(name);
+    }
+  }
+  return [...names].sort().map((name) => {
+    const tag = (source.tags ?? []).find((item) => item.name === name);
+    return {
+      name,
+      commit_sha: tag?.commit_sha ?? null,
+      package_manifest_version: tag?.package_manifest?.version ?? null
+    };
+  });
+}
+
 export function buildDependencyGraph(snapshot) {
   if (!snapshot || !Array.isArray(snapshot.sources)) {
     throw new TypeError("Input must be a source collector snapshot with a sources array");
@@ -55,7 +74,8 @@ export function buildDependencyGraph(snapshot) {
         version: item.version,
         published_at: item.published_at ?? null,
         dist: item.dist ?? { tarball: null, integrity: null, shasum: null },
-        source_match: sourceMatch(item)
+        source_match: sourceMatch(item),
+        source_tags: sourceTagsForVersion(source, item)
       }));
       return {
         name,
