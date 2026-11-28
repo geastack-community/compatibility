@@ -45,7 +45,7 @@ ABI and runtime checks belong to later integration-validation stages.
 
 The analyzer must consume the exact selected package versions from a solver result. It must not silently substitute a repository default branch or the newest npm version.
 
-For each selected package, acquire the published npm tarball for the exact version and verify its registry integrity value when available. Extract it into an isolated, immutable analysis workspace. Preserve:
+For each selected package, acquire the published npm tarball for the exact version and require a supported SHA-2 SRI value from npm metadata. The implementation prefers SHA-512, verifies bytes before extraction, rejects malformed stronger integrity tokens, archive path traversal, links and special files, checks the extracted manifest name/version, and creates a local node_modules view without running package scripts. Preserve:
 
 - package name and version;
 - tarball URL and npm integrity/hash;
@@ -61,14 +61,14 @@ Consumer analysis also needs the consumer's source translation units. Prefer the
 
 ### TypeScript
 
-Use the TypeScript compiler API/type checker rather than regular expressions or a handwritten declaration parser.
+The first implementation uses the TypeScript compiler API/type checker rather than regular expressions or a handwritten declaration parser. It accepts either a package-local tsconfig.json or explicit declaration/source entrypoints with compiler options.
 
 - Resolve imports using the selected package's `exports`, `types`, `typesVersions`, and supported package subpaths.
 - Use the consumer's actual `tsconfig.json` options, especially `module`, `moduleResolution`, `paths`, `conditions`, `types`, and JSX settings.
 - Type-check consumer references against the selected provider declarations.
 - Include re-exports and declaration-only entry points.
 - Do not count provider declarations that are not reachable through the package's declared public entry points as public API unless the consumer explicitly imports an allowed package subpath.
-- Keep unresolved external packages distinct from GeaStack internal package references.
+- Keep unresolved external packages distinct from GeaStack internal package references. Unresolved third-party imports are reported as API_EXTERNAL_MODULE_NOT_ANALYZED warnings and make the result partial, not an internal API failure.
 
 A missing export, unresolved module/subpath, incompatible type, or changed callable/member signature used by a consumer is a finding. An unused declaration difference is not.
 
@@ -168,3 +168,75 @@ When a provider changes, reanalyze consumers that actually reference changed dec
 ## Safety of conclusions
 
 A clean API analysis means only that the analyzed consumer references resolved under the recorded frontend and target contexts. It does not prove that all package consumers, platform variants, ABI boundaries, builds, links, or runtime behaviors are compatible.
+
+## Implemented local workflow
+
+Install the TypeScript development dependency:
+
+~~~sh
+npm install
+~~~
+
+Acquire exact packages selected by the solver. Use a fresh output directory for each run. The command verifies the npm dist.integrity value and does not execute package lifecycle scripts:
+
+~~~sh
+npm run acquire-artifacts -- \
+  --solution data/solutions/latest-engine.json \
+  --output data/artifacts/latest-engine \
+  --manifest-output data/artifacts/latest-engine.json
+~~~
+
+Create config/api-analysis.json with an explicit consumer plan. A project can point at a package-local tsconfig:
+
+~~~json
+{
+  "schema_version": 1,
+  "consumers": [
+    {
+      "package": "@geastack/engine",
+      "typescript_projects": ["tsconfig.json"]
+    }
+  ]
+}
+~~~
+
+Or check selected published declaration entrypoints directly when a package does not ship its build configuration:
+
+~~~json
+{
+  "schema_version": 1,
+  "consumers": [
+    {
+      "package": "@geastack/engine",
+      "typescript_projects": [
+        {
+          "entrypoints": ["dist/index.d.ts"],
+          "compiler_options": {
+            "module": "NodeNext",
+            "moduleResolution": "NodeNext"
+          }
+        }
+      ]
+    }
+  ]
+}
+~~~
+
+The declaration path above is illustrative. Use the actual types, typings, or exports declaration path from the extracted package.json. Artifact acquisition creates a local node_modules view of the selected package set so TypeScript can resolve internal package imports. Third-party packages are not acquired in this implementation slice; unresolved third-party imports are reported as not analyzed and prevent a complete pass.
+
+Run the TypeScript frontend:
+
+~~~sh
+npm run analyze-api -- \
+  --solution data/solutions/latest-engine.json \
+  --artifacts data/artifacts/latest-engine.json \
+  --plan config/api-analysis.json \
+  --output data/api-analysis/latest-engine.json
+~~~
+
+The first implementation validates configured TypeScript projects and declaration entrypoints from the exact published artifacts. It does not yet acquire a separate Git source checkout when consumer implementation sources are absent from the npm tarball, and it does not implement C/C++ analysis. Missing project inputs produce not_run or partial; unresolved external dependencies produce partial; internal missing exports and type errors produce failed.
+
+~~~
+npm run acquire-artifacts -- --solution <file> --output <directory>
+npm run analyze-api -- --solution <file> --artifacts <file> --plan <file> --output <file>
+~~~
