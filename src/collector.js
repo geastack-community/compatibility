@@ -11,7 +11,7 @@ function encodePackageName(name) {
 function parseLinkHeader(value) {
   if (!value) return null;
   for (const part of value.split(",")) {
-    const match = part.match(/<([^>]+)>;\s*rel="next"/);
+    const match = part.match(/<([^>]+)>;\\s*rel="next"/);
     if (match) return match[1];
   }
   return null;
@@ -19,10 +19,7 @@ function parseLinkHeader(value) {
 
 async function request(url, { headers = {}, fetchImpl = fetch } = {}) {
   const response = await fetchImpl(url, {
-    headers: {
-      "user-agent": "geastack-community-compatibility/0.1",
-      ...headers
-    },
+    headers: { "user-agent": "geastack-community-compatibility/0.1", ...headers },
     signal: AbortSignal.timeout(30_000)
   });
   if (!response.ok) {
@@ -63,8 +60,19 @@ function githubHeaders(token) {
 }
 
 function rawManifestUrl(repository, ref, directory) {
-  const path = directory === "." ? "package.json" : `${directory.replace(/^\/+|\/+$/g, "")}/package.json`;
+  const normalizedDirectory = directory === "." ? "" : directory.replace(/^\\/+|\\/+$/g, "");
+  const path = normalizedDirectory ? `${normalizedDirectory}/package.json` : "package.json";
   return `https://raw.githubusercontent.com/${repository}/${encodeURIComponent(ref)}/${path.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+function normalizeManifest(manifest) {
+  return {
+    version: manifest.version ?? null,
+    dependencies: manifest.dependencies ?? {},
+    peer_dependencies: manifest.peerDependencies ?? {},
+    optional_dependencies: manifest.optionalDependencies ?? {},
+    dev_dependencies: manifest.devDependencies ?? {}
+  };
 }
 
 function normalizeNpmVersion(manifest, version) {
@@ -83,6 +91,29 @@ function normalizeNpmVersion(manifest, version) {
       shasum: item.dist?.shasum ?? null
     }
   };
+}
+
+function matchNpmVersionsToTags(tags, versions) {
+  const tagsByVersion = new Map();
+  for (const tag of tags) {
+    const version = tag.package_manifest?.version;
+    if (!version) continue;
+    const matches = tagsByVersion.get(version) ?? [];
+    matches.push(tag.name);
+    tagsByVersion.set(version, matches);
+  }
+
+  return versions.map((item) => {
+    const matchingTags = tagsByVersion.get(item.version) ?? [];
+    return {
+      ...item,
+      source_match: matchingTags.length === 1
+        ? { status: "exact_version", tag: matchingTags[0] }
+        : matchingTags.length > 1
+          ? { status: "ambiguous", tags: matchingTags }
+          : { status: "unmatched" }
+    };
+  });
 }
 
 export async function collectSources({
@@ -108,7 +139,7 @@ export async function collectSources({
       repositoryCache.set(repository, repositoryInfo);
     }
 
-    const [tags, releases, npmResponse] = await Promise.all([
+    const [rawTags, releases, npmResponse] = await Promise.all([
       fetchAllPages(`${GITHUB_API}/repos/${repository}/tags?per_page=100`, {
         fetchImpl,
         headers: authHeaders
@@ -123,18 +154,51 @@ export async function collectSources({
       })
     ]);
 
-    const npm = npmResponse.data;
+    const packageDirectory = source.package_directory ?? ".";
     const releaseByTag = new Map(releases.map((release) => [release.tag_name, release]));
-    const sourceRef = repositoryInfo.default_branch;
-    let sourceManifest = null;
-    let sourceManifestError = null;
+    const tags = await Promise.all(rawTags.map(async (tag) => {
+      let packageManifest = null;
+      let manifestError = null;
+      try {
+        packageManifest = normalizeManifest(JSON.parse(await fetchText(
+          rawManifestUrl(repository, tag.name, packageDirectory),
+          { fetchImpl }
+        )));
+      } catch (error) {
+        if (error.status === 404) manifestError = "not_found";
+        else throw error;
+      }
+      const release = releaseByTag.get(tag.name);
+      return {
+        name: tag.name,
+        commit_sha: tag.commit?.sha ?? null,
+        package_manifest: packageManifest,
+        package_manifest_error: manifestError,
+        release: release ? {
+          name: release.name,
+          published_at: release.published_at,
+          prerelease: release.prerelease,
+          draft: release.draft,
+          html_url: release.html_url
+        } : null
+      };
+    }));
+
+    const npm = npmResponse.data;
+    const npmVersions = Object.keys(npm.versions ?? {})
+      .sort()
+      .map((version) => normalizeNpmVersion(npm, version))
+      .filter(Boolean);
+
+    let currentManifest = null;
+    let currentManifestError = null;
     try {
-      sourceManifest = JSON.parse(await fetchText(
-        rawManifestUrl(repository, sourceRef, source.package_directory ?? "."),
+      currentManifest = normalizeManifest(JSON.parse(await fetchText(
+        rawManifestUrl(repository, repositoryInfo.default_branch, packageDirectory),
         { fetchImpl }
-      ));
+      )));
     } catch (error) {
-      if (error.status === 404) sourceManifestError = "not_found";
+      if (error.status === 404) currentManifestError = "not_found";
       else throw error;
     }
 
@@ -142,48 +206,24 @@ export async function collectSources({
       id: source.id,
       package: source.package,
       repository,
-      package_directory: source.package_directory ?? ".",
+      package_directory: packageDirectory,
       role: source.role ?? null,
-      repository_default_branch: sourceRef,
-      tags: tags.map((tag) => ({
-        name: tag.name,
-        commit_sha: tag.commit?.sha ?? null,
-        release: releaseByTag.has(tag.name)
-          ? {
-              name: releaseByTag.get(tag.name).name,
-              published_at: releaseByTag.get(tag.name).published_at,
-              prerelease: releaseByTag.get(tag.name).prerelease,
-              draft: releaseByTag.get(tag.name).draft,
-              html_url: releaseByTag.get(tag.name).html_url
-            }
-          : null
-      })),
+      repository_default_branch: repositoryInfo.default_branch,
+      tags,
       npm: {
         dist_tags: npm["dist-tags"] ?? {},
-        versions: Object.keys(npm.versions ?? {})
-          .sort()
-          .map((version) => normalizeNpmVersion(npm, version))
-          .filter(Boolean)
+        versions: matchNpmVersionsToTags(tags, npmVersions)
       },
-      source_manifest: sourceManifest ? {
-        version: sourceManifest.version ?? null,
-        dependencies: sourceManifest.dependencies ?? {},
-        peer_dependencies: sourceManifest.peerDependencies ?? {},
-        optional_dependencies: sourceManifest.optionalDependencies ?? {},
-        dev_dependencies: sourceManifest.devDependencies ?? {}
-      } : null,
-      source_manifest_error: sourceManifestError
+      source_manifest: currentManifest,
+      source_manifest_error: currentManifestError
     });
   }
 
   output.sort((a, b) => a.package.localeCompare(b.package));
   return {
-    schema_version: 1,
+    schema_version: 2,
     collected_at: collectedAt,
-    collector: {
-      name: "geastack-community-compatibility",
-      version: "0.1.0"
-    },
+    collector: { name: "geastack-community-compatibility", version: "0.2.0" },
     sources: output
   };
 }
@@ -192,7 +232,7 @@ export async function writeSnapshot(snapshot, outputPath) {
   const destination = resolve(outputPath);
   const temporary = `${destination}.tmp`;
   await mkdir(dirname(destination), { recursive: true });
-  await writeFile(temporary, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
+  await writeFile(temporary, `${JSON.stringify(snapshot, null, 2)}\\n`, "utf8");
   await rename(temporary, destination);
 }
 
