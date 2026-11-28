@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { collectSources, readSources, writeSnapshot } from "./collector.js";
 import { buildDependencyGraph } from "./dependency-graph.js";
 import { solveDependencyGraph } from "./solver.js";
+import { acquireSelectedArtifacts } from "./api-analysis/artifacts.js";
+import { analyzeTypeScriptProjects } from "./api-analysis/typescript.js";
 
 function argument(name, fallback) {
   const index = process.argv.indexOf(name);
@@ -11,6 +13,11 @@ function argument(name, fallback) {
 
 function hasFlag(name) {
   return process.argv.includes(name);
+}
+
+async function readJson(path, label) {
+  if (!path) throw new Error(`Missing required ${label} path`);
+  return JSON.parse(await readFile(path, "utf8"));
 }
 
 function parseRoots(value) {
@@ -47,7 +54,7 @@ async function collect() {
 async function graph() {
   const inputPath = argument("--input", "data/snapshots/latest.json");
   const outputPath = argument("--output", "data/graphs/latest.json");
-  const snapshot = JSON.parse(await readFile(inputPath, "utf8"));
+  const snapshot = await readJson(inputPath, "graph input");
   const result = buildDependencyGraph(snapshot);
   await writeSnapshot(result, outputPath);
   console.log(`Built graph for ${result.packages.length} packages and ${result.edges.length} dependency edges.`);
@@ -58,7 +65,7 @@ async function solve() {
   const inputPath = argument("--input", "data/graphs/latest.json");
   const outputPath = argument("--output", "data/solutions/latest.json");
   const roots = parseRoots(argument("--roots", ""));
-  const graph = JSON.parse(await readFile(inputPath, "utf8"));
+  const graph = await readJson(inputPath, "solver input");
   const result = solveDependencyGraph(graph, {
     roots,
     includeOptional: hasFlag("--include-optional"),
@@ -84,14 +91,53 @@ async function solve() {
   }
 }
 
+async function acquireArtifacts() {
+  const solutionPath = argument("--solution", "data/solutions/latest.json");
+  const outputPath = argument("--output", "data/artifacts/latest");
+  const manifestPath = argument("--manifest-output", `${outputPath}.json`);
+  const solution = await readJson(solutionPath, "solver solution");
+  const result = await acquireSelectedArtifacts(solution, { outputDir: outputPath });
+  await writeSnapshot(result, manifestPath);
+  console.log(`Artifact acquisition status: ${result.status}`);
+  console.log(`Verified packages: ${result.packages.length}`);
+  console.log(`Artifact root: ${result.output_root}`);
+  console.log(`Artifact manifest: ${manifestPath}`);
+}
+
+async function analyzeApi() {
+  const solutionPath = argument("--solution", "data/solutions/latest.json");
+  const artifactsPath = argument("--artifacts", "data/artifacts/latest.json");
+  const planPath = argument("--plan", "config/api-analysis.json");
+  const outputPath = argument("--output", "data/api-analysis/latest.json");
+  const [solution, artifacts, plan] = await Promise.all([
+    readJson(solutionPath, "solver solution"),
+    readJson(artifactsPath, "artifact manifest"),
+    readJson(planPath, "API analysis plan")
+  ]);
+  const result = await analyzeTypeScriptProjects({ solution, artifacts, plan });
+  await writeSnapshot(result, outputPath);
+  console.log(`TypeScript API analysis status: ${result.status}`);
+  console.log(`Projects: ${result.projects.length}; references: ${result.references.length}; diagnostics: ${result.diagnostics.length}`);
+  console.log(`Report: ${outputPath}`);
+  for (const item of result.diagnostics) {
+    console.log(`${item.severity} ${item.code}: ${item.consumer_package} ${item.file ?? ""} ${item.message}`);
+  }
+  if (result.status === "failed") process.exitCode = 1;
+}
+
 async function main() {
   const command = process.argv[2];
   if (command === "collect") return collect();
   if (command === "graph") return graph();
   if (command === "solve") return solve();
-  console.error("Usage: npm run collect -- [--config config/sources.json] [--output data/snapshots/latest.json]");
-  console.error("   or: npm run graph -- [--input data/snapshots/latest.json] [--output data/graphs/latest.json]");
-  console.error("   or: npm run solve -- --roots <package[@range],...> [--input data/graphs/latest.json]");
+  if (command === "acquire-artifacts") return acquireArtifacts();
+  if (command === "analyze-api") return analyzeApi();
+  console.error("Usage:");
+  console.error("  npm run collect -- [--config config/sources.json] [--output data/snapshots/latest.json]");
+  console.error("  npm run graph -- [--input data/snapshots/latest.json] [--output data/graphs/latest.json]");
+  console.error("  npm run solve -- --roots <package[@range],...> [--input data/graphs/latest.json]");
+  console.error("  npm run acquire-artifacts -- --solution <file> --output <directory>");
+  console.error("  npm run analyze-api -- --solution <file> --artifacts <file> --plan <file> --output <file>");
   process.exitCode = 2;
 }
 
