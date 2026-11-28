@@ -82,6 +82,7 @@ function rawManifestUrl(repository, ref, directory) {
 
 function normalizeManifest(manifest) {
   return {
+    name: manifest.name ?? null,
     version: manifest.version ?? null,
     dependencies: manifest.dependencies ?? {},
     peer_dependencies: manifest.peerDependencies ?? {},
@@ -110,18 +111,26 @@ function normalizeNpmVersion(manifest, version) {
   };
 }
 
-function packageTagVersion(tagName, packageName, isSinglePackageRepository) {
+function packageTagVersion(tagName, packageName, isSinglePackageRepository, packageManifest) {
   const packagePrefix = `${packageName}@`;
   if (tagName.startsWith(packagePrefix)) {
     const version = tagName.slice(packagePrefix.length);
     return /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version) ? version : null;
   }
 
-  // Repositories containing one configured package may use conventional vX.Y.Z tags.
-  // Never apply this fallback to a monorepo: another package's tag must not be
-  // interpreted as a tag for the current package.
-  if (isSinglePackageRepository && /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(tagName)) {
-    return tagName.startsWith("v") ? tagName.slice(1) : tagName;
+  const conventionalMatch = tagName.match(/^v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)$/);
+  if (!conventionalMatch) return null;
+
+  const version = conventionalMatch[1];
+  // A single-package repository can use conventional vX.Y.Z tags directly.
+  if (isSinglePackageRepository) return version;
+
+  // In a multi-package repository, accept a conventional tag only when the
+  // package manifest at that tag identifies this exact package and version.
+  // This supports root packages in monorepos without assigning their tags to
+  // unrelated package directories.
+  if (packageManifest?.name === packageName && packageManifest.version === version) {
+    return version;
   }
   return null;
 }
@@ -219,7 +228,8 @@ export async function collectSources({
         package_tag_version: packageTagVersion(
           tag.name,
           source.package,
-          sourceCountByRepository.get(repository) === 1
+          sourceCountByRepository.get(repository) === 1,
+          packageManifest
         ),
         commit_sha: tag.commit?.sha ?? null,
         package_manifest: packageManifest,
@@ -287,7 +297,7 @@ export async function collectSources({
   return {
     schema_version: 2,
     collected_at: collectedAt,
-    collector: { name: "geastack-community-compatibility", version: "0.2.1" },
+    collector: { name: "geastack-community-compatibility", version: "0.2.2" },
     sources: output
   };
 }
