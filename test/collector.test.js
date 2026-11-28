@@ -140,7 +140,7 @@ test("paginates tags and leaves ambiguous or unmatched npm versions explicit", a
     if (url.includes("raw.githubusercontent.com")) {
       if (url.includes("release-one")) return response(JSON.stringify({ version: "1.0.0" }));
       if (url.includes("release-two") || url.includes("alias-two")) return response(JSON.stringify({ version: "2.0.0" }));
-      if (url.endsWith("/main/package.json")) return response(JSON.stringify({ version: "3.0.0" }));
+      if (url.endsWith("/main/packages/example/package.json")) return response(JSON.stringify({ version: "3.0.0" }));
     }
     throw new Error(`Unexpected URL: ${url}`);
   };
