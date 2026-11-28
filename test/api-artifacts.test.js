@@ -21,7 +21,7 @@ test("verifies npm SHA-512 SRI against exact tarball bytes", () => {
 
 test("rejects missing or unsupported integrity metadata", () => {
   assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), null), /no npm dist.integrity/);
-  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha1-abc"), /no supported SHA-2/);
+  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha1-abc"), /no supported SHA-2/);\n  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha512-invalid sha256-YWJj"), /Malformed sha512/);
 });
 
 test("accepts npm package archive paths and rejects traversal or non-package roots", () => {
