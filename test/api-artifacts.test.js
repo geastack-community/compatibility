@@ -6,13 +6,13 @@ import { promisify } from "node:util";
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-const execFile = promisify(execFileCallback);
 import {
   acquireSelectedArtifacts,
   validateArchiveEntries,
   verifyTarballIntegrity
 } from "../src/api-analysis/artifacts.js";
+
+const execFile = promisify(execFileCallback);
 
 test("verifies npm SHA-512 SRI against exact tarball bytes", () => {
   const bytes = Buffer.from("verified npm package archive");
