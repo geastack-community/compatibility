@@ -18,8 +18,9 @@ The collector records:
 
 All repository tags are retained, but a tag is considered a package tag only when its name identifies the configured package:
 
-- In a monorepo, the tag must use the exact `<package-name>@<version>` prefix, such as `@geastack/core@0.1.67`.
-- In a repository configured for exactly one enabled package, conventional `v<version>` and `<version>` tags are also accepted.
+- A package-specific tag must use the exact `<package-name>@<version>` prefix, such as `@geastack/core@0.1.67`.
+- Conventional `v<version>` and `<version>` tags are accepted directly when the repository has exactly one enabled package source.
+- In a repository with multiple configured package sources, a conventional version tag is accepted only when the package manifest fetched from that tag has both the exact configured package name and the same version as the tag. This allows a root package in a monorepo (for example, `@geastack/cli`) to retain its generic tags without assigning them to sibling packages.
 - A tag belonging to another package in the same monorepo remains in the inventory but has `package_tag_version: null` and is excluded from that package's npm matching.
 
 For each published npm version, `source_match` reports two independent pieces of evidence:
