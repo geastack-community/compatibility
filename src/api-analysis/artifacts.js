@@ -29,7 +29,16 @@ function strongestIntegrity(integrity) {
     if (!algorithm) continue;
     const match = /^(sha512|sha384|sha256)-([A-Za-z0-9+/]+={0,2})(?:\?.*)?$/.exec(entry);
     if (!match) throw new Error(`Malformed ${algorithm} token in npm dist.integrity`);
-    supported.push({ algorithm: match[1], digest: match[2] });
+    const digest = match[2];
+    const decoded = Buffer.from(digest, "base64");
+    const expectedLength = { sha512: 64, sha384: 48, sha256: 32 }[match[1]];
+    // Buffer's base64 decoder is permissive. Require a canonical encoding and
+    // the algorithm's fixed digest length before accepting SRI metadata.
+    if (decoded.length !== expectedLength ||
+      decoded.toString("base64").replace(/=+$/, "") !== digest.replace(/=+$/, "")) {
+      throw new Error(`Malformed ${algorithm} digest length or base64 in npm dist.integrity`);
+    }
+    supported.push({ algorithm: match[1], digest });
   }
   const strength = { sha512: 3, sha384: 2, sha256: 1 };
   supported.sort((a, b) => strength[b.algorithm] - strength[a.algorithm]);
