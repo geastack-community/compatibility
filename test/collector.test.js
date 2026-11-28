@@ -74,7 +74,10 @@ test("collects tags, release metadata, npm versions and source manifest", async 
   assert.equal(snapshot.sources[0].tags[0].commit_sha, "abc123");
   assert.equal(snapshot.sources[0].tags[0].release.name, "1.0.0");
   assert.equal(snapshot.sources[0].tags[0].package_manifest.version, "1.0.0");
-  assert.deepEqual(snapshot.sources[0].npm.versions[0].source_match, { status: "manifest_version_match", tag: "v1.0.0" });
+  assert.deepEqual(snapshot.sources[0].npm.versions[0].source_match, {
+    package_tag_match: { status: "matched", tag: "v1.0.0" },
+    manifest_version_match: { status: "matched", tag: "v1.0.0" }
+  });
   assert.equal(snapshot.sources[0].npm.versions[0].dist.integrity, "sha512-example");
   assert.deepEqual(snapshot.sources[0].npm.versions[0].peer_dependencies, { host: "^1.0.0" });
   assert.equal(snapshot.sources[0].source_manifest.version, "1.0.0");
@@ -116,14 +119,15 @@ test("paginates tags and leaves ambiguous or unmatched npm versions explicit", a
     if (url.endsWith("/repos/example/monorepo")) return response({ default_branch: "main" });
     if (url.endsWith("/tags?per_page=100")) {
       return response(
-        [{ name: "release-one", commit: { sha: "sha-one" } }],
+        [{ name: "example-package@1.0.0", commit: { sha: "sha-one" } }],
         { link: '<https://api.github.com/repos/example/monorepo/tags?per_page=100&page=2>; rel="next"' }
       );
     }
     if (url.endsWith("/tags?per_page=100&page=2")) {
       return response([
-        { name: "release-two", commit: { sha: "sha-two" } },
-        { name: "alias-two", commit: { sha: "sha-alias" } }
+        { name: "example-package@2.0.0", commit: { sha: "sha-two" } },
+        { name: "example-package@2.0.0+build.1", commit: { sha: "sha-alias" } },
+        { name: "other-package@2.0.0", commit: { sha: "sha-other" } }
       ]);
     }
     if (url.includes("/releases?")) return response([]);
@@ -138,8 +142,9 @@ test("paginates tags and leaves ambiguous or unmatched npm versions explicit", a
       });
     }
     if (url.includes("raw.githubusercontent.com")) {
-      if (url.includes("release-one")) return response(JSON.stringify({ version: "1.0.0" }));
-      if (url.includes("release-two") || url.includes("alias-two")) return response(JSON.stringify({ version: "2.0.0" }));
+      if (url.includes("example-package%401.0.0")) return response(JSON.stringify({ version: "1.0.0" }));
+      if (url.includes("example-package%402.0.0") || url.includes("example-package%402.0.0%2Bbuild.1")) return response(JSON.stringify({ version: "2.0.0" }));
+      if (url.includes("other-package%402.0.0")) return response(JSON.stringify({ version: "2.0.0" }));
       if (url.endsWith("/main/packages/example/package.json")) return response(JSON.stringify({ version: "3.0.0" }));
     }
     throw new Error(`Unexpected URL: ${url}`);
@@ -159,10 +164,18 @@ test("paginates tags and leaves ambiguous or unmatched npm versions explicit", a
   const source = snapshot.sources[0];
   assert.equal(source.tags.length, 3);
   assert.deepEqual(source.npm.versions[0].source_match, {
-    status: "ambiguous",
-    tags: ["release-two", "alias-two"]
+    package_tag_match: { status: "matched", tag: "example-package@2.0.0" },
+    manifest_version_match: {
+      status: "ambiguous",
+      tags: ["example-package@2.0.0", "example-package@2.0.0+build.1"]
+    }
   });
-  assert.deepEqual(source.npm.versions[1].source_match, { status: "unmatched" });
+  assert.deepEqual(source.npm.versions[1].source_match, {
+    package_tag_match: { status: "unmatched" },
+    manifest_version_match: { status: "unmatched" }
+  });
+  assert.equal(source.tags.length, 4);
+  assert.equal(source.tags.find((tag) => tag.name === "other-package@2.0.0").package_tag_version, null);
   assert.equal(source.tags[0].package_manifest.version, "1.0.0");
 });
 
