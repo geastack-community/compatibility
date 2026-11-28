@@ -111,9 +111,13 @@ async function makeProject(ts, consumerRoot, projectSpec) {
     }
     rootNames.push(file);
   }
+  const converted = ts.convertCompilerOptionsFromJson(
+    projectSpec.compiler_options ?? {},
+    consumerRoot
+  );
   return {
     project: projectSortKey(projectSpec),
-    errors: [],
+    errors: converted.errors,
     rootNames,
     options: {
       target: ts.ScriptTarget.ES2022,
@@ -121,8 +125,8 @@ async function makeProject(ts, consumerRoot, projectSpec) {
       moduleResolution: ts.ModuleResolutionKind.NodeNext,
       strict: true,
       skipLibCheck: false,
-      noEmit: true,
-      ...(projectSpec.compiler_options ?? {})
+      ...converted.options,
+      noEmit: true
     },
     projectReferences: undefined
   };
