@@ -250,6 +250,18 @@ export async function collectSources({
       else throw error;
     }
 
+    const collectedTagNames = new Set(tags.map((tag) => tag.name));
+    const unmatchedReleases = releases
+      .filter((release) => !collectedTagNames.has(release.tag_name))
+      .map((release) => ({
+        tag_name: release.tag_name,
+        name: release.name,
+        published_at: release.published_at,
+        prerelease: release.prerelease,
+        draft: release.draft,
+        html_url: release.html_url
+      }));
+
     output.push({
       id: source.id,
       package: source.package,
@@ -258,6 +270,8 @@ export async function collectSources({
       role: source.role ?? null,
       repository_default_branch: repositoryInfo.default_branch,
       tags,
+      repository_release_count: releases.length,
+      unmatched_releases: unmatchedReleases,
       npm: {
         dist_tags: npm["dist-tags"] ?? {},
         versions: matchNpmVersionsToTags(tags, npmVersions)
