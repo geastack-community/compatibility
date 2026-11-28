@@ -171,7 +171,7 @@ test("paginates tags and leaves ambiguous or unmatched npm versions explicit", a
   });
 
   const source = snapshot.sources[0];
-  assert.equal(source.tags.length, 3);
+  assert.equal(source.tags.length, 4);
   assert.deepEqual(source.npm.versions[0].source_match, {
     package_tag_match: { status: "matched", tag: "example-package@2.0.0" },
     manifest_version_match: {
@@ -183,7 +183,6 @@ test("paginates tags and leaves ambiguous or unmatched npm versions explicit", a
     package_tag_match: { status: "unmatched" },
     manifest_version_match: { status: "unmatched" }
   });
-  assert.equal(source.tags.length, 4);
   assert.equal(source.tags.find((tag) => tag.name === "other-package@2.0.0").package_tag_version, null);
   assert.equal(source.tags[0].package_manifest.version, "1.0.0");
 });
