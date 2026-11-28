@@ -46,4 +46,4 @@ Start with `geastack/core` and its direct package consumers. Expand the reposito
 
 ## Status
 
-Early design and scaffolding. No package set is currently certified by this repository.
+Initial scaffolding and local source collector. No package set is currently certified by this repository. The collector has not yet been executed against the live source inventory.
