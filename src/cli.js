@@ -19,8 +19,12 @@ async function main() {
   const sources = await readSources(configPath);
   const snapshot = await collectSources({ sources });
   await writeSnapshot(snapshot, outputPath);
+  const archiveDate = snapshot.collected_at.slice(0, 10);
+  const archivePath = `data/snapshots/${archiveDate}.json`;
+  if (archivePath !== outputPath) await writeSnapshot(snapshot, archivePath);
   console.log(`Collected ${snapshot.sources.length} package sources.`);
-  console.log(`Snapshot: ${outputPath}`);
+  console.log(`Latest snapshot: ${outputPath}`);
+  if (archivePath !== outputPath) console.log(`Archived snapshot: ${archivePath}`);
   console.log("Source manifests are from each repository's default branch; historical package manifests are represented by npm version metadata.");
 }
 
