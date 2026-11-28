@@ -2,17 +2,29 @@
 
 ## Purpose
 
-The collector builds a dated inventory of the configured GeaStack package sources. It is intended to run once per week, but it can be run manually at any time. Collection and compatibility validation are separate: collecting a release does not mean that release has passed any compatibility check.
+The collector builds a dated inventory of configured GeaStack package sources. It is intended to run weekly, but can also be run manually. Collection and compatibility validation are separate: collecting a release does not mean that release has passed any compatibility check.
 
-The collector currently records:
+The collector records:
 
 - GitHub repository default branch;
-- all repository tags, including each tag's commit SHA;
-- published GitHub release metadata associated with tags;
+- all repository tags and their reported commit SHAs;
+- GitHub release metadata associated with tags;
 - all published npm versions, dist-tags, dependency ranges, publication timestamps, tarball URLs, and integrity hashes;
-- the package manifest from the repository's current default branch;\n- the package manifest at every Git tag, when that tag contains the configured package directory;\n- a conservative npm-version-to-tag match based on exact equality between the npm version and the tagged package manifest version.
+- the package manifest at every Git tag, when the configured package directory exists at that tag;
+- the package manifest from the current default branch;
+- a conservative npm-version-to-tag match based on exact equality between the npm version and the tagged package manifest version.
 
-Each tag manifest is read from the configured package directory at that tag. npm versions are matched only when the package manifest version equals the published npm version exactly. A single matching tag is labelled `manifest_version_match`; multiple tags are `ambiguous`; no matching tag is `unmatched`. This is a provenance hint, not proof that the npm tarball was built from that commit. The tarball integrity remains the immutable identity of the published artifact. The default-branch manifest is stored separately.
+## Source matching semantics
+
+Each tag manifest is read from the configured package directory at that tag. npm versions are matched only when the tagged package manifest's `version` equals the published npm version exactly.
+
+- `manifest_version_match`: exactly one tag has the same manifest version;
+- `ambiguous`: multiple tags have the same manifest version;
+- `unmatched`: no tag manifest has that version.
+
+This is a provenance hint, not proof that the npm tarball was built from that commit. The tarball integrity remains the immutable identity of the published artifact. Establishing exact artifact provenance requires release-pipeline metadata or reproducible artifact comparison.
+
+A tag without a package manifest is retained with `package_manifest: null` and `package_manifest_error: "not_found"`. A missing default-branch manifest is handled similarly. Other HTTP errors abort collection instead of silently creating an incomplete snapshot.
 
 ## Requirements
 
@@ -20,6 +32,8 @@ Each tag manifest is read from the configured package directory at that tag. npm
 - Network access to GitHub's public REST API, raw.githubusercontent.com, and registry.npmjs.org
 
 No third-party npm dependencies are required. A GitHub token is optional for public repositories, but setting `GITHUB_TOKEN` is recommended to increase the available GitHub API rate limit.
+
+Historical tag manifests are fetched with a concurrency limit to avoid launching an unbounded number of requests.
 
 ## Run locally
 
@@ -51,8 +65,6 @@ The first implementation intentionally does not install or depend on a hosted wo
 
 - A snapshot is a point-in-time observation, not a compatibility verdict.
 - Tag lists and npm version lists are retained rather than truncated to only the latest release.
-- A source match based on manifest version equality does not certify that a tarball was produced from the matching tag; release automation provenance or reproducible artifact comparison is needed for that.\n- A source match based on manifest version equality does not certify that a tarball was produced from the matching tag; release automation provenance or reproducible artifact comparison is needed for that.
-- A missing source `package.json` is recorded as `source_manifest_error`; it does not discard the other collected data.
-- A network/API error aborts the run rather than silently producing a partial snapshot.
+- A source match based on manifest version equality does not certify that a tarball was produced from the matching tag.
 - Snapshot files are written through a temporary file and renamed into place to avoid leaving a half-written JSON file.
 - Do not commit snapshots until their size, update policy, and intended publication policy have been reviewed.
