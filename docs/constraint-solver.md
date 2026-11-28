@@ -27,7 +27,7 @@ Multiple roots are comma-separated. The solver requires at least one root.
 By default, the solver treats these as hard internal constraints:
 
 - `runtime` — always included;
-- `peer` — included, because an internal configured peer package constrains the selected host/package set.
+- `peer` — included when the peer is required by the selected package set. A peer marked optional in `peerDependenciesMeta` is enforced only if that package is independently selected or required elsewhere.
 
 Optional and development edges are preserved but excluded by default:
 
