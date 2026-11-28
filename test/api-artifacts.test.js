@@ -31,6 +31,10 @@ test("rejects missing or unsupported integrity metadata", () => {
   assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), null), /no npm dist.integrity/);
   assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha1-abc"), /no supported SHA-2/);
   assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha512-invalid sha256-YWJj"), /Malformed sha512/);
+  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha512-YWJj"), /Malformed sha512 digest length/);
+  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha384-YWJj"), /Malformed sha384 digest length/);
+  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha256-YWJj"), /Malformed sha256 digest length/);
+  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha512-!!!!"), /Malformed sha512/);
 });
 
 test("accepts npm package archive paths and rejects traversal or non-package roots", () => {
