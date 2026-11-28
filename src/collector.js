@@ -108,25 +108,44 @@ function normalizeNpmVersion(manifest, version) {
   };
 }
 
-function matchNpmVersionsToTags(tags, versions) {
-  const tagsByVersion = new Map();
-  for (const tag of tags) {
-    const version = tag.package_manifest?.version;
-    if (!version) continue;
-    const matches = tagsByVersion.get(version) ?? [];
-    matches.push(tag.name);
-    tagsByVersion.set(version, matches);
+function packageTagVersion(tagName, packageName, isSinglePackageRepository) {
+  const packagePrefix = `${packageName}@`;
+  if (tagName.startsWith(packagePrefix)) {
+    const version = tagName.slice(packagePrefix.length);
+    return /^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version) ? version : null;
   }
 
+  // Repositories containing one configured package may use conventional vX.Y.Z tags.
+  // Never apply this fallback to a monorepo: another package's tag must not be
+  // interpreted as a tag for the current package.
+  if (isSinglePackageRepository && /^v?\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(tagName)) {
+    return tagName.startsWith("v") ? tagName.slice(1) : tagName;
+  }
+  return null;
+}
+
+function matchNpmVersionsToTags(tags, versions) {
+  const packageTags = tags.filter((tag) => tag.package_tag_version !== null);
   return versions.map((item) => {
-    const matchingTags = tagsByVersion.get(item.version) ?? [];
+    const tagNameMatches = packageTags
+      .filter((tag) => tag.package_tag_version === item.version)
+      .map((tag) => tag.name);
+    const manifestMatches = packageTags
+      .filter((tag) => tag.package_manifest?.version === item.version)
+      .map((tag) => tag.name);
+
+    const match = (matches) => matches.length === 1
+      ? { status: "matched", tag: matches[0] }
+      : matches.length > 1
+        ? { status: "ambiguous", tags: matches }
+        : { status: "unmatched" };
+
     return {
       ...item,
-      source_match: matchingTags.length === 1
-        ? { status: "manifest_version_match", tag: matchingTags[0] }
-        : matchingTags.length > 1
-          ? { status: "ambiguous", tags: matchingTags }
-          : { status: "unmatched" }
+      source_match: {
+        package_tag_match: match(tagNameMatches),
+        manifest_version_match: match(manifestMatches)
+      }
     };
   });
 }
@@ -141,8 +160,16 @@ export async function collectSources({
   const authHeaders = githubHeaders(token);
   const repositoryCache = new Map();
   const output = [];
+  const enabledSources = sources.filter((item) => item.enabled !== false);
+  const sourceCountByRepository = new Map();
+  for (const source of enabledSources) {
+    sourceCountByRepository.set(
+      source.repository,
+      (sourceCountByRepository.get(source.repository) ?? 0) + 1
+    );
+  }
 
-  for (const source of sources.filter((item) => item.enabled !== false)) {
+  for (const source of enabledSources) {
     const repository = source.repository;
     let repositoryData = repositoryCache.get(repository);
     if (!repositoryData) {
@@ -187,6 +214,11 @@ export async function collectSources({
       const release = releaseByTag.get(tag.name);
       return {
         name: tag.name,
+        package_tag_version: packageTagVersion(
+          tag.name,
+          source.package,
+          sourceCountByRepository.get(repository) === 1
+        ),
         commit_sha: tag.commit?.sha ?? null,
         package_manifest: packageManifest,
         package_manifest_error: manifestError,
