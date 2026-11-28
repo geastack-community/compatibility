@@ -1,4 +1,4 @@
-import { satisfiesRange, sortVersions } from "./semver.js";
+import { parseRange, satisfiesRange, sortVersions } from "./semver.js";
 
 const DEPENDENCY_KINDS = [
   ["dependencies", "runtime"],
