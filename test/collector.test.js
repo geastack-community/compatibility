@@ -202,10 +202,13 @@ test("reuses repository tag and release inventories for monorepo packages", asyn
       return response({ "dist-tags": {}, versions: { "1.0.0": { dist: {} } } });
     }
     if (url.includes("raw.githubusercontent.com")) {
-      if (url.includes("/packages/a/")) return response(JSON.stringify({ version: "1.0.0" }));
-      if (url.includes("/packages/b/")) return response(JSON.stringify({ version: "1.0.0" }));
-      if (url.endsWith("/main/packages/a/package.json") || url.endsWith("/main/packages/b/package.json")) {
-        return response(JSON.stringify({ version: "1.0.0" }));
+      if (url.includes("/packages/a/")) return response(JSON.stringify({ name: "package-a", version: "1.0.0" }));
+      if (url.includes("/packages/b/")) return response(JSON.stringify({ name: "package-b", version: "1.0.0" }));
+      if (url.endsWith("/main/packages/a/package.json")) {
+        return response(JSON.stringify({ name: "package-a", version: "1.0.0" }));
+      }
+      if (url.endsWith("/main/packages/b/package.json")) {
+        return response(JSON.stringify({ name: "package-b", version: "1.0.0" }));
       }
     }
     throw new Error(`Unexpected URL: ${url}`);
@@ -221,7 +224,7 @@ test("reuses repository tag and release inventories for monorepo packages", asyn
   });
 
   assert.equal(snapshot.sources.length, 2);
-  assert.equal(snapshot.sources[0].tags[0].package_tag_version, null);
+  assert.equal(snapshot.sources[0].tags[0].package_tag_version, "1.0.0");
   assert.equal(snapshot.sources[1].tags[0].package_tag_version, null);
   assert.equal(calls.filter((url) => url.includes("/tags?")).length, 1);
   assert.equal(calls.filter((url) => url.includes("/releases?")).length, 1);
