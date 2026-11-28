@@ -9,8 +9,8 @@ A successful result has status `constraints_satisfied`. This means only that the
 ## Run
 
 ```sh
-npm run solve -- --input data/graphs/latest.json \\
-  --roots '@geastack/engine@0.1.34' \\
+npm run solve -- --input data/graphs/latest.json \
+  --roots '@geastack/engine@0.1.34' \
   --output data/solutions/engine-0.1.34.json
 ```
 
