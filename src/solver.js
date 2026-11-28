@@ -1,7 +1,5 @@
 import { parseRange, satisfiesRange, sortVersions } from "./semver.js";
 
-const DEFAULT_KINDS = ["runtime", "peer"];
-
 function compareText(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
 }
