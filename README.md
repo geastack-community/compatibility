@@ -45,7 +45,8 @@ The source inventory covers first-party publishable GeaStack packages across the
 - [Source collection](docs/source-collector.md)
 - [Dependency graph](docs/dependency-graph.md)
 - [Dependency constraint solver](docs/constraint-solver.md)
+- [Static API analysis](docs/api-analysis.md)
 
 ## Status
 
-Initial scaffolding, local source collector, dependency graph builder, and first constraint solver. No package set is currently certified by this repository. Live inventory collection and compatibility validation remain separate steps.
+Initial scaffolding, local source collector, dependency graph builder, and first constraint solver are implemented. Static API analysis is specified but not yet implemented. No package set is currently certified by this repository. Live inventory collection and compatibility validation remain separate steps.
