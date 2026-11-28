@@ -134,12 +134,11 @@ The top-level status is `static_api_passed` only when every required analysis in
 
 Keep this stage separate from collection, graph building, and solving:
 
-- `src/api-analysis/` — shared orchestration, artifact identity, result normalization.
-- `src/api-analysis/typescript.js` — TypeScript frontend adapter.
-- `src/api-analysis/clang.js` — Clang frontend adapter.
-- `src/api-analysis/plan.js` — input validation and target-plan normalization.
-- `src/api-analysis/report.js` — deterministic report generation.
-- `npm run analyze-api -- --solution <file> --plan <file> --output <file>` — local entry point.
+- `src/api-analysis/artifacts.js` — exact npm tarball acquisition, SHA-2 integrity verification, safe extraction, and local package links.
+- `src/api-analysis/typescript.js` — TypeScript compiler API frontend and normalized diagnostics.
+- Future `src/api-analysis/clang.js` — Clang frontend for C/C++ translation units.
+- `npm run acquire-artifacts` — local artifact acquisition entry point.
+- `npm run analyze-api` — local TypeScript analysis entry point.
 
 The CLI must fail clearly when a required tool is missing. It must never silently downgrade a semantic check to regex matching.
 
@@ -158,12 +157,12 @@ When a provider changes, reanalyze consumers that actually reference changed dec
 
 ## Rollout
 
-1. Add artifact acquisition and integrity verification for exact solver-selected npm packages.
-2. Implement TypeScript checks for a small, explicit consumer plan.
-3. Implement Clang checks using real compilation databases for C/C++ consumers.
-4. Add regression fixtures for removed exports, incompatible types/signatures, missing headers, macro-dependent declarations, and unused API changes.
-5. Record static evidence separately from build/link/test evidence.
-6. Expand the package/target matrix only when local commands and toolchains are reproducible.
+1. Validate artifact acquisition and TypeScript checks against real GeaStack package tarballs and consumer plans.
+2. Add source-checkout identity support when implementation sources are not included in published artifacts.
+3. Acquire the external dependencies required by TypeScript projects and verify their artifact integrity.
+4. Implement Clang checks using real compilation databases for C/C++ consumers.
+5. Add regression fixtures for removed exports, incompatible types/signatures, missing headers, macro-dependent declarations, and unused API changes.
+6. Record static evidence separately from build/link/test evidence and expand the package/target matrix only when local commands and toolchains are reproducible.
 
 ## Safety of conclusions
 
