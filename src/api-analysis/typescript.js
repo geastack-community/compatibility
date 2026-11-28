@@ -150,7 +150,7 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
     }
   }
 
-  const selected = new Map(solution.selected.map((item) => [item.package, item.version]));
+  const selected = new Map(solution.selected.map((item) => [item.package, item.version]));\n  const selectedNames = [...selected.keys()];
   const artifactByName = new Map(artifacts.packages.map((item) => [item.package, item]));
   const providerRoots = artifacts.packages.map((item) => ({
     package: item.package,
@@ -236,9 +236,24 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
         host
       });
       const projectDiagnostics = ts.getPreEmitDiagnostics(program);
-      diagnostics.push(...projectDiagnostics.map((item) =>
-        diagnosticRecord(ts, item, consumer.package, consumerRoot, providerRoots)
-      ));
+      for (const item of projectDiagnostics) {
+        const record = diagnosticRecord(ts, item, consumer.package, consumerRoot, providerRoots);
+        if (record.code === "TS2307") {
+          const match = /Cannot find module ['"](.+?)['"]/.exec(record.message);
+          const moduleName = match?.[1] ?? null;
+          const isSelectedInternal = moduleName && selectedNames.some((name) =>
+            moduleName === name || moduleName.startsWith(`${name}/`)
+          );
+          if (moduleName && !isSelectedInternal && !moduleName.startsWith(".") && !moduleName.startsWith("/")) {
+            record.code = "API_EXTERNAL_MODULE_NOT_ANALYZED";
+            record.severity = "warning";
+            record.module = moduleName;
+            externalModules.add(moduleName);
+            incomplete = true;
+          }
+        }
+        diagnostics.push(record);
+      }
 
       for (const sourceFile of program.getSourceFiles()) {
         if (!isWithin(consumerRoot, sourceFile.fileName)) continue;
