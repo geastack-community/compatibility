@@ -152,22 +152,46 @@ test("includes configured peer dependencies as constraints by default", () => {
   assert.deepEqual(result.selected.map((item) => item.package), ["host", "plugin"]);
 });
 
-test("preserves external dependencies without claiming to resolve them", () => {
+test("keeps only in-scope external dependencies in external_dependencies", () => {
   const graph = {
     packages: [{ name: "app", versions: [{ version: "1.0.0" }] }],
-    edges: [{
-      from: { package: "app", version: "1.0.0" },
-      dependency: { name: "left-pad", range: "^1.0.0", kind: "runtime" },
-      resolution: { type: "external", status: "not_analyzed" }
-    }]
+    edges: [
+      {
+        from: { package: "app", version: "1.0.0" },
+        dependency: { name: "left-pad", range: "^1.0.0", kind: "runtime", optional: false },
+        resolution: { type: "external", status: "not_analyzed" }
+      },
+      {
+        from: { package: "app", version: "1.0.0" },
+        dependency: { name: "chalk", range: "^5.0.0", kind: "optional", optional: true },
+        resolution: { type: "external", status: "not_analyzed" }
+      },
+      {
+        from: { package: "app", version: "1.0.0" },
+        dependency: { name: "typescript", range: "^5.0.0", kind: "development", optional: false },
+        resolution: { type: "external", status: "not_analyzed" }
+      }
+    ]
   };
   const result = solveDependencyGraph(graph, {
     roots: [{ package: "app", range: "1.0.0" }]
   });
   assert.equal(result.status, "constraints_satisfied");
-  assert.equal(result.external_dependencies.length, 1);
-  assert.equal(result.external_dependencies[0].dependency.name, "left-pad");
-  assert.equal(result.external_dependencies[0].status, "not_analyzed");
+  assert.deepEqual(
+    result.external_dependencies.map((item) => item.dependency.name),
+    ["left-pad"]
+  );
+  assert.deepEqual(
+    result.excluded_dependencies.map((item) => [
+      item.dependency.name,
+      item.reason,
+      item.resolution_type
+    ]),
+    [
+      ["chalk", "dependency_kind_not_enabled", "external"],
+      ["typescript", "dependency_kind_not_enabled", "external"]
+    ]
+  );
 });
 
 
@@ -197,6 +221,15 @@ test("does not require an optional peer unless that peer is selected elsewhere",
   });
   assert.equal(withoutPeer.status, "constraints_satisfied");
   assert.deepEqual(withoutPeer.selected.map((item) => item.package), ["compiler"]);
+
+  const peerDisabled = solveDependencyGraph(graph, {
+    roots: [{ package: "compiler", range: "1.0.0" }],
+    includePeer: false
+  });
+  assert.equal(peerDisabled.status, "constraints_satisfied");
+  assert.deepEqual(peerDisabled.selected.map((item) => item.package), ["compiler"]);
+  assert.equal(peerDisabled.excluded_dependencies.length, 1);
+  assert.equal(peerDisabled.excluded_dependencies[0].dependency.name, "optional-host");
 
   const withPeer = solveDependencyGraph(graph, {
     roots: [
