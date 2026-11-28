@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  acquireSelectedArtifacts,
   validateArchiveEntries,
   verifyTarballIntegrity
 } from "../src/api-analysis/artifacts.js";
@@ -33,6 +37,7 @@ test("accepts npm package archive paths and rejects traversal or non-package roo
 });
 
 test("refuses tarball URLs outside the official HTTPS npm registry before fetching", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-artifact-test-"));
   const solution = {
     status: "constraints_satisfied",
     selected: [{
@@ -42,12 +47,16 @@ test("refuses tarball URLs outside the official HTTPS npm registry before fetchi
     }]
   };
   let fetched = false;
-  await assert.rejects(
-    acquireSelectedArtifacts(solution, {
-      outputDir: "unused-artifact-test-output",
-      fetchImpl: async () => { fetched = true; throw new Error("should not fetch"); }
-    }),
-    /Only HTTPS tarballs hosted by registry.npmjs.org/
-  );
-  assert.equal(fetched, false);
+  try {
+    await assert.rejects(
+      acquireSelectedArtifacts(solution, {
+        outputDir: root,
+        fetchImpl: async () => { fetched = true; throw new Error("should not fetch"); }
+      }),
+      /Only HTTPS tarballs hosted by registry.npmjs.org/
+    );
+    assert.equal(fetched, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
