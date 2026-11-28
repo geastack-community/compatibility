@@ -26,7 +26,7 @@ function dependencyEntries(version) {
         name,
         range,
         kind,
-        optional: kind === "peer" && version.peer_dependencies_meta?.[name]?.optional === true
+        optional: kind === "optional" || (kind === "peer" && version.peer_dependencies_meta?.[name]?.optional === true)
       });
     }
   }
