@@ -93,3 +93,20 @@ test("reports not_run when a required TypeScript project is absent", async () =>
     await rm(input.root, { recursive: true, force: true });
   }
 });
+
+test("reports unresolved third-party modules as partial rather than an internal API failure", async () => {
+  const input = await fixture("export interface Thing { id: string }\\n");
+  await writeFile(join(input.artifacts.packages[0].path, "index.d.ts"),
+    'import type { External } from "external-package";\\nexport declare const value: External;\\n');
+  try {
+    const result = await analyzeTypeScriptProjects({ ...input, typescript: ts });
+    assert.equal(result.status, "partial");
+    assert.equal(result.projects[0].status, "partial");
+    assert.deepEqual(result.external_modules_not_analyzed, ["external-package"]);
+    assert.ok(result.diagnostics.some((item) =>
+      item.code === "API_EXTERNAL_MODULE_NOT_ANALYZED" && item.severity === "warning"
+    ));
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
