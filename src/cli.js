@@ -1,19 +1,14 @@
 #!/usr/bin/env node
+import { readFile } from "node:fs/promises";
 import { collectSources, readSources, writeSnapshot } from "./collector.js";
+import { buildDependencyGraph } from "./dependency-graph.js";
 
 function argument(name, fallback) {
   const index = process.argv.indexOf(name);
   return index >= 0 ? process.argv[index + 1] : fallback;
 }
 
-async function main() {
-  const command = process.argv[2];
-  if (command !== "collect") {
-    console.error("Usage: npm run collect -- [--config config/sources.json] [--output data/snapshots/latest.json]");
-    process.exitCode = 2;
-    return;
-  }
-
+async function collect() {
   const configPath = argument("--config", "config/sources.json");
   const outputPath = argument("--output", "data/snapshots/latest.json");
   const sources = await readSources(configPath);
@@ -28,6 +23,25 @@ async function main() {
   console.log("Source manifests are collected from the current default branch and each available Git tag.");
   console.log("npm-to-tag matching reports package-tag names and package manifest versions as separate evidence.");
   console.log("Source matches do not prove npm tarball provenance.");
+}
+
+async function graph() {
+  const inputPath = argument("--input", "data/snapshots/latest.json");
+  const outputPath = argument("--output", "data/graphs/latest.json");
+  const snapshot = JSON.parse(await readFile(inputPath, "utf8"));
+  const result = buildDependencyGraph(snapshot);
+  await writeSnapshot(result, outputPath);
+  console.log(`Built graph for ${result.packages.length} packages and ${result.edges.length} dependency edges.`);
+  console.log(`Graph: ${outputPath}`);
+}
+
+async function main() {
+  const command = process.argv[2];
+  if (command === "collect") return collect();
+  if (command === "graph") return graph();
+  console.error("Usage: npm run collect -- [--config config/sources.json] [--output data/snapshots/latest.json]");
+  console.error("   or: npm run graph -- [--input data/snapshots/latest.json] [--output data/graphs/latest.json]");
+  process.exitCode = 2;
 }
 
 main().catch((error) => {
