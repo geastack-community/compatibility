@@ -10,9 +10,9 @@ The collector currently records:
 - all repository tags, including each tag's commit SHA;
 - published GitHub release metadata associated with tags;
 - all published npm versions, dist-tags, dependency ranges, publication timestamps, tarball URLs, and integrity hashes;
-- the package manifest from the repository's current default branch.
+- the package manifest from the repository's current default branch;\n- the package manifest at every Git tag, when that tag contains the configured package directory;\n- a conservative npm-version-to-tag match based on exact equality between the npm version and the tagged package manifest version.
 
-For historical dependency metadata, the npm package manifests are used. The source manifest is explicitly labelled as a default-branch snapshot; it must not be mistaken for the manifest at every historical Git tag. Mapping each npm version to its exact source tag and historical source manifest is a later collector enhancement.
+Each tag manifest is read from the configured package directory at that tag. npm versions are matched only when the package manifest version equals the published npm version exactly. A single matching tag is labelled `manifest_version_match`; multiple tags are `ambiguous`; no matching tag is `unmatched`. This is a provenance hint, not proof that the npm tarball was built from that commit. The tarball integrity remains the immutable identity of the published artifact. The default-branch manifest is stored separately.
 
 ## Requirements
 
@@ -50,7 +50,7 @@ The first implementation intentionally does not install or depend on a hosted wo
 ## Snapshot semantics
 
 - A snapshot is a point-in-time observation, not a compatibility verdict.
-- Tag lists and npm version lists are retained rather than truncated to only the latest release.
+- Tag lists and npm version lists are retained rather than truncated to only the latest release.\n- A source match based on manifest version equality does not certify that a tarball was produced from the matching tag; release automation provenance or reproducible artifact comparison is needed for that.
 - A missing source `package.json` is recorded as `source_manifest_error`; it does not discard the other collected data.
 - A network/API error aborts the run rather than silently producing a partial snapshot.
 - Snapshot files are written through a temporary file and renamed into place to avoid leaving a half-written JSON file.
