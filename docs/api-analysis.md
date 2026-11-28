@@ -68,7 +68,7 @@ The first implementation uses the TypeScript compiler API/type checker rather th
 - Type-check consumer references against the selected provider declarations.
 - Include re-exports and declaration-only entry points.
 - Do not count provider declarations that are not reachable through the package's declared public entry points as public API unless the consumer explicitly imports an allowed package subpath.
-- Keep unresolved external packages distinct from GeaStack internal package references. Unresolved third-party imports are reported as API_EXTERNAL_MODULE_NOT_ANALYZED warnings and make the result partial, not an internal API failure.
+- Keep unresolved external packages distinct from GeaStack internal package references. Unresolved third-party imports are reported as API_EXTERNAL_MODULE_NOT_ANALYZED warnings and make the result partial, not an internal API failure. A third-party module that happens to resolve from the host environment is still unverified unless it belongs to the consumer artifact or a selected provider artifact. A tsconfig path alias must not shadow a selected internal package with a local stub.
 
 A missing export, unresolved module/subpath, incompatible type, or changed callable/member signature used by a consumer is a finding. An unused declaration difference is not.
 
