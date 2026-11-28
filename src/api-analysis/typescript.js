@@ -6,7 +6,11 @@ function isWithin(parent, child) {
   return path === "" || (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path));
 }
 
-function compareText(left, right) {\n  return left < right ? -1 : left > right ? 1 : 0;\n}\n\nfunction flattenMessage(ts, diagnostic) {
+function compareText(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function flattenMessage(ts, diagnostic) {
   return ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n");
 }
 
@@ -50,7 +54,7 @@ function collectModuleSpecifiers(ts, sourceFile) {
     ts.forEachChild(node, visit);
   }
   visit(sourceFile);
-  return [...new Set(found)].sort();
+  return [...new Set(found)].sort(compareText);
 }
 
 function providerForPath(file, providers) {
@@ -101,7 +105,9 @@ async function makeProject(ts, consumerRoot, projectSpec) {
       throw new Error(`TypeScript entrypoint escapes consumer artifact: ${entry}`);
     }
     const info = await stat(file).catch(() => null);
-    if (!info?.isFile()) return { missing: true, project: projectSortKey(projectSpec), missingEntry: entry };
+    if (!info?.isFile()) {
+      return { missing: true, project: projectSortKey(projectSpec), missingEntry: entry };
+    }
     rootNames.push(file);
   }
   return {
@@ -145,25 +151,28 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
         reason: "TypeScript is not installed; install project devDependencies before analysis",
         diagnostics: [],
         projects: [],
-        references: []
+        references: [],
+        external_modules_not_analyzed: []
       };
     }
   }
 
-  const selected = new Map(solution.selected.map((item) => [item.package, item.version]));\n  const selectedNames = [...selected.keys()];
+  const selected = new Map(solution.selected.map((item) => [item.package, item.version]));
+  const selectedNames = [...selected.keys()];
   const artifactByName = new Map(artifacts.packages.map((item) => [item.package, item]));
   const providerRoots = artifacts.packages.map((item) => ({
     package: item.package,
     path: resolve(item.path)
-  })).sort((a, b) => a.package < b.package ? -1 : a.package > b.package ? 1 : 0);
+  })).sort((a, b) => compareText(a.package, b.package));
 
   const diagnostics = [];
   const projects = [];
   const references = [];
+  const externalModules = new Set();
   let incomplete = false;
 
   for (const consumer of [...plan.consumers].sort((a, b) =>
-    a.package < b.package ? -1 : a.package > b.package ? 1 : 0
+    compareText(a?.package ?? "", b?.package ?? "")
   )) {
     if (!consumer || typeof consumer.package !== "string" ||
       !Array.isArray(consumer.typescript_projects)) {
@@ -195,7 +204,7 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
 
     const consumerRoot = resolve(artifact.path);
     for (const projectSpec of [...consumer.typescript_projects].sort((a, b) =>
-      projectSortKey(a).localeCompare(projectSortKey(b))
+      compareText(projectSortKey(a), projectSortKey(b))
     )) {
       const prepared = await makeProject(ts, consumerRoot, projectSpec);
       if (prepared.missing) {
@@ -235,6 +244,7 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
         projectReferences: prepared.projectReferences,
         host
       });
+      const diagnosticsStart = diagnostics.length;
       const projectDiagnostics = ts.getPreEmitDiagnostics(program);
       for (const item of projectDiagnostics) {
         const record = diagnosticRecord(ts, item, consumer.package, consumerRoot, providerRoots);
@@ -244,7 +254,8 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
           const isSelectedInternal = moduleName && selectedNames.some((name) =>
             moduleName === name || moduleName.startsWith(`${name}/`)
           );
-          if (moduleName && !isSelectedInternal && !moduleName.startsWith(".") && !moduleName.startsWith("/")) {
+          if (moduleName && !isSelectedInternal &&
+            !moduleName.startsWith(".") && !moduleName.startsWith("/")) {
             record.code = "API_EXTERNAL_MODULE_NOT_ANALYZED";
             record.severity = "warning";
             record.module = moduleName;
@@ -271,7 +282,8 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
             file: relative(consumerRoot, sourceFile.fileName).split(sep).join("/"),
             module: moduleSpecifier,
             provider_package: resolvedFile ? providerForPath(resolvedFile, providerRoots) : null,
-            resolved_file: resolvedFile
+            resolved_file: resolvedFile,
+            resolution_status: resolvedFile ? "resolved" : "not_resolved"
           });
         }
       }
@@ -293,20 +305,20 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
   }
 
   diagnostics.sort((a, b) =>
-    (a.consumer_package ?? "").localeCompare(b.consumer_package ?? "") ||
-    (a.file ?? "").localeCompare(b.file ?? "") ||
-    (a.code ?? "").localeCompare(b.code ?? "") ||
+    compareText(a.consumer_package ?? "", b.consumer_package ?? "") ||
+    compareText(a.file ?? "", b.file ?? "") ||
+    compareText(a.code ?? "", b.code ?? "") ||
     (a.line ?? 0) - (b.line ?? 0) ||
-    a.message.localeCompare(b.message)
+    compareText(a.message, b.message)
   );
   references.sort((a, b) =>
-    a.consumer_package.localeCompare(b.consumer_package) ||
-    a.file.localeCompare(b.file) ||
-    a.module.localeCompare(b.module)
+    compareText(a.consumer_package, b.consumer_package) ||
+    compareText(a.file, b.file) ||
+    compareText(a.module, b.module)
   );
   projects.sort((a, b) =>
-    a.consumer_package.localeCompare(b.consumer_package) ||
-    (a.project ?? "").localeCompare(b.project ?? "")
+    compareText(a.consumer_package, b.consumer_package) ||
+    compareText(a.project ?? "", b.project ?? "")
   );
 
   const hasErrors = diagnostics.some((item) => item.severity === "error");
@@ -322,6 +334,7 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
     selected: solution.selected.map((item) => ({ package: item.package, version: item.version })),
     projects,
     references,
+    external_modules_not_analyzed: [...externalModules].sort(compareText),
     diagnostics
   };
 }
