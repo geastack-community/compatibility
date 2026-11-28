@@ -17,9 +17,10 @@ function flattenMessage(ts, diagnostic) {
 
 function diagnosticRecord(ts, diagnostic, consumer, consumerRoot, providerRoots) {
   const file = diagnostic.file?.fileName ?? null;
-  const provider = file
+  const matchedProvider = file
     ? providerRoots.find((item) => item.paths.some((root) => isWithin(root, file)))?.package ?? null
     : null;
+  const provider = matchedProvider === consumer ? null : matchedProvider;
   const position = file && diagnostic.start !== undefined
     ? diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start)
     : null;
@@ -62,10 +63,11 @@ function collectModuleSpecifiers(ts, sourceFile) {
   return [...new Set(found)].sort(compareText);
 }
 
-function providerForPath(file, providers) {
-  return providers.find((provider) =>
+function providerForPath(file, providers, consumerPackage) {
+  const matched = providers.find((provider) =>
     provider.paths.some((root) => isWithin(root, file))
   )?.package ?? null;
+  return matched === consumerPackage ? null : matched;
 }
 
 function projectSortKey(project) {
@@ -313,7 +315,7 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
             host
           ).resolvedModule;
           const resolvedFile = resolution?.resolvedFileName ?? null;
-          const providerPackage = resolvedFile ? providerForPath(resolvedFile, providerRoots) : null;
+          const providerPackage = resolvedFile ? providerForPath(resolvedFile, providerRoots, consumer.package) : null;
           const consumerLocal = resolvedFile ? isWithin(consumerRoot, resolvedFile) : false;
           const selectedProviderName = selectedNames.find((name) =>
             moduleSpecifier === name || moduleSpecifier.startsWith(`${name}/`)
