@@ -11,7 +11,7 @@ function encodePackageName(name) {
 function parseLinkHeader(value) {
   if (!value) return null;
   for (const part of value.split(",")) {
-    const match = part.match(/<([^>]+)>;\\s*rel="next"/);
+    const match = part.match(/<([^>]+)>;\s*rel="next"/);
     if (match) return match[1];
   }
   return null;
@@ -63,7 +63,7 @@ function githubHeaders(token) {
 }
 
 function rawManifestUrl(repository, ref, directory) {
-  const path = directory === "." ? "package.json" : `${directory.replace(/^\\/+|\\/+$/g, "")}/package.json`;
+  const path = directory === "." ? "package.json" : `${directory.replace(/^\/+|\/+$/g, "")}/package.json`;
   return `https://raw.githubusercontent.com/${repository}/${encodeURIComponent(ref)}/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
@@ -192,7 +192,7 @@ export async function writeSnapshot(snapshot, outputPath) {
   const destination = resolve(outputPath);
   const temporary = `${destination}.tmp`;
   await mkdir(dirname(destination), { recursive: true });
-  await writeFile(temporary, `${JSON.stringify(snapshot, null, 2)}\\n`, "utf8");
+  await writeFile(temporary, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
   await rename(temporary, destination);
 }
 
