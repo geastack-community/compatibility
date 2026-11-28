@@ -8,7 +8,7 @@ The collector records:
 
 - GitHub repository default branch;
 - all repository tags and their reported commit SHAs;
-- GitHub release metadata associated with tags;
+- GitHub release metadata associated with tags, plus releases whose tag names do not match a collected tag;
 - all published npm versions, dist-tags, dependency ranges, publication timestamps, tarball URLs, and integrity hashes;
 - the package manifest at every Git tag, when the configured package directory exists at that tag;
 - the package manifest from the current default branch;
@@ -16,16 +16,24 @@ The collector records:
 
 ## Source matching semantics
 
-Each tag manifest is read from the configured package directory at that tag. npm versions are matched only when the tagged package manifest's `version` equals the published npm version exactly.
+All repository tags are retained, but a tag is considered a package tag only when its name identifies the configured package:
 
-- `manifest_version_match`: exactly one tag has the same manifest version;
-- `ambiguous`: multiple tags have the same manifest version;
-- `unmatched`: no tag manifest has that version.
+- In a monorepo, the tag must use the exact `<package-name>@<version>` prefix, such as `@geastack/core@0.1.67`.
+- In a repository configured for exactly one enabled package, conventional `v<version>` and `<version>` tags are also accepted.
+- A tag belonging to another package in the same monorepo remains in the inventory but has `package_tag_version: null` and is excluded from that package's npm matching.
 
-This is a provenance hint, not proof that the npm tarball was built from that commit. The tarball integrity remains the immutable identity of the published artifact. Establishing exact artifact provenance requires release-pipeline metadata or reproducible artifact comparison.
+For each published npm version, `source_match` reports two independent pieces of evidence:
+
+- `package_tag_match`: whether the package's own tag name encodes the exact npm version;
+- `manifest_version_match`: whether the manifest at one of that package's own tags declares the exact npm version.
+
+Each evidence item has `matched`, `ambiguous`, or `unmatched` status. Multiple package tags with the same manifest version remain ambiguous for manifest matching, even if one tag name exactly encodes the npm version. The two results must not be collapsed into a single provenance claim.
+
+This is a source-correlation hint, not proof that the npm tarball was built from the matching commit. The tarball integrity remains the immutable identity of the published artifact. Establishing exact artifact provenance requires release-pipeline metadata or reproducible artifact comparison.
 
 A tag without a package manifest is retained with `package_manifest: null` and `package_manifest_error: "not_found"`. A missing default-branch manifest is handled similarly. Other HTTP errors abort collection instead of silently creating an incomplete snapshot.
 
+GitHub Releases are associated with tags only when `release.tag_name` exactly equals the Git tag name. Each package snapshot also records `repository_release_count` and `unmatched_releases`, so a `release: null` value can be distinguished from a release whose tag name was not present in the repository tag inventory.
 ## Requirements
 
 - Node.js 20.19 or newer
