@@ -22,10 +22,15 @@ function strongestIntegrity(integrity) {
   if (typeof integrity !== "string" || integrity.trim() === "") {
     throw new Error("Selected package has no npm dist.integrity; refusing an unverifiable download");
   }
-  const supported = integrity.trim().split(/\s+/).flatMap((entry) => {
+  const tokens = integrity.trim().split(/\s+/);
+  const supported = [];
+  for (const entry of tokens) {
+    const algorithm = /^(sha512|sha384|sha256)-/.exec(entry)?.[1];
+    if (!algorithm) continue;
     const match = /^(sha512|sha384|sha256)-([A-Za-z0-9+/]+={0,2})(?:\?.*)?$/.exec(entry);
-    return match ? [{ algorithm: match[1], digest: match[2] }] : [];
-  });
+    if (!match) throw new Error(`Malformed ${algorithm} token in npm dist.integrity`);
+    supported.push({ algorithm: match[1], digest: match[2] });
+  }
   const strength = { sha512: 3, sha384: 2, sha256: 1 };
   supported.sort((a, b) => strength[b.algorithm] - strength[a.algorithm]);
   if (supported.length === 0) {
