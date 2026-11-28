@@ -1,9 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { execFile as execFileCallback } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+const execFile = promisify(execFileCallback);
 import {
   acquireSelectedArtifacts,
   validateArchiveEntries,
@@ -56,6 +60,58 @@ test("refuses tarball URLs outside the official HTTPS npm registry before fetchi
       /Only HTTPS tarballs hosted by registry.npmjs.org/
     );
     assert.equal(fetched, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("downloads, verifies, extracts, and links an exact npm package artifact", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-artifact-integration-"));
+  try {
+    const packageRoot = join(root, "package");
+    const outputRoot = join(root, "artifacts");
+    const archive = join(root, "pkg.tgz");
+    await mkdir(packageRoot);
+    await writeFile(join(packageRoot, "package.json"), JSON.stringify({
+      name: "@scope/pkg",
+      version: "1.0.0",
+      types: "./index.d.ts"
+    }));
+    await writeFile(join(packageRoot, "index.d.ts"), "export interface Value { id: string }\\n");
+    await execFile("tar", ["-czf", archive, "-C", root, "package"]);
+    const bytes = await readFile(archive);
+    const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+    const tarballUrl = "https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz";
+    const solution = {
+      status: "constraints_satisfied",
+      selected: [{
+        package: "@scope/pkg",
+        version: "1.0.0",
+        dist: { tarball: tarballUrl, integrity }
+      }]
+    };
+
+    const result = await acquireSelectedArtifacts(solution, {
+      outputDir: outputRoot,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        url: tarballUrl,
+        arrayBuffer: async () => bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength
+        )
+      })
+    });
+
+    assert.equal(result.status, "artifacts_acquired");
+    assert.equal(result.solution_sha256, createHash("sha256").update(JSON.stringify(solution)).digest("hex"));
+    assert.equal(result.packages[0].verified_integrity.algorithm, "sha512");
+    assert.equal(JSON.parse(await readFile(join(outputRoot, "@scope", "pkg", "package.json"), "utf8")).version, "1.0.0");
+    assert.equal(
+      await realpath(join(outputRoot, "node_modules", "@scope", "pkg")),
+      await realpath(join(outputRoot, "@scope", "pkg"))
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
