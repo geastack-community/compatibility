@@ -7,7 +7,7 @@ This is a snapshot of package manifests read from the default branches during th
 The source inventory targets first-party GeaStack packages that have a publishable package manifest. It does not attempt to register every repository in the `geastack` organization.
 
 Included:
-- public package manifests with a first-party `@geastack/*` package name;
+- public package manifests with a first-party `@geastack/*` package name, plus first-party unscoped packages such as the CLI scaffolder;
 - packages inside monorepos, each represented by its own package directory;
 - platform, compiler, runtime, tooling, renderer, and integration packages.
 
@@ -32,7 +32,7 @@ Manifest versions below were observed on the respective default branches during 
 | `@geastack/host` | `geastack/core:packages/host` | `0.1.26` |
 | `@geastack/geatsc-plugin-gea` | `geastack/core:packages/geatsc-plugin-gea` | `0.1.30` |
 | `@geastack/cli` | `geastack/cli:.` | `0.1.128` |
-| `@geastack/create-geastack` | `geastack/cli:packages/create-geastack` | `0.1.36` |
+| `create-geastack` | `geastack/cli:packages/create-geastack` | `0.1.36` |
 | `@geastack/targets` | `geastack/targets:.` | `0.1.125` |
 | `@geastack/simulator` | `geastack/simulator:.` | `0.1.18` |
 | `@geastack/compiler` | `geastack/compiler:.` | `1.0.69` |
@@ -54,7 +54,7 @@ Manifest versions below were observed on the respective default branches during 
 
 The `geastack/core` monorepo contains the core, chips, engine, elements, geaos, host, and Gea plugin packages. Its `packages/daily` manifest is private and is intentionally excluded.
 
-The `geastack/cli` repository publishes both `@geastack/cli` at its root and `@geastack/create-geastack` from `packages/create-geastack`.
+The `geastack/cli` repository contains `@geastack/cli` at its root and the unscoped `create-geastack` package in `packages/create-geastack`. The official package overview has used the scoped spelling `@geastack/create-geastack`, but the repository manifest currently declares `name: "create-geastack"`; collection follows the manifest name so the discrepancy remains visible instead of silently querying the wrong npm package.
 
 The `geastack/windows` repository publishes the Windows runtime and native/Vite plugin packages from subdirectories; its repository-root manifest is a private wrapper.
 
