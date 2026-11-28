@@ -49,7 +49,7 @@ For each selected package, acquire the published npm tarball for the exact versi
 
 - package name and version;
 - tarball URL and npm integrity/hash;
-- solver result identity and dependency lockfile;
+- solver result SHA-256 identity;
 - extraction path and package export metadata;
 - analyzer/tool versions and configuration hashes.
 
@@ -221,7 +221,7 @@ Or check selected published declaration entrypoints directly when a package does
 }
 ~~~
 
-The declaration path above is illustrative. Use the actual types, typings, or exports declaration path from the extracted package.json. Artifact acquisition creates a local node_modules view of the selected package set so TypeScript can resolve internal package imports. Third-party packages are not acquired in this implementation slice; unresolved third-party imports are reported as not analyzed and prevent a complete pass.
+The declaration path above is illustrative. Use the actual types, typings, or exports declaration path from the extracted package.json. Artifact acquisition creates a local node_modules view of the selected package set so TypeScript can resolve internal package imports. Third-party packages are not acquired in this implementation slice. Imports that resolve from the host environment but are outside the consumer and selected artifact roots are also treated as unverified; they are reported as not analyzed and prevent a complete pass. A locally installed dependency cannot silently turn an incomplete analysis into a pass.
 
 Run the TypeScript frontend:
 
