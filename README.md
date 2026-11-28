@@ -43,7 +43,8 @@ Start with `geastack/core` and its direct package consumers. Expand the reposito
 - [Evidence model](docs/evidence-model.md)
 - [Initial source survey](docs/initial-source-survey.md)
 - [Source collection](docs/source-collector.md)
-- [Dependency graph](docs/dependency-graph.md)\n- [Dependency constraint solver](docs/constraint-solver.md)
+- [Dependency graph](docs/dependency-graph.md)
+- [Dependency constraint solver](docs/constraint-solver.md)
 
 ## Status
 
