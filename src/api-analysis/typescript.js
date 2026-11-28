@@ -1,9 +1,9 @@
-import { relative, resolve, sep } from "node:path";
-import { readFile, stat } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { stat } from "node:fs/promises";
 
 function isWithin(parent, child) {
   const path = relative(resolve(parent), resolve(child));
-  return path === "" || (!path.startsWith("..") && !path.startsWith(sep));
+  return path === "" || (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path));
 }
 
 function flattenMessage(ts, diagnostic) {
@@ -55,6 +55,70 @@ function collectModuleSpecifiers(ts, sourceFile) {
 
 function providerForPath(file, providers) {
   return providers.find((provider) => isWithin(provider.path, file))?.package ?? null;
+}
+
+function projectSortKey(project) {
+  return typeof project === "string" ? project : JSON.stringify(project);
+}
+
+async function makeProject(ts, consumerRoot, projectSpec) {
+  if (typeof projectSpec === "string") {
+    const configPath = resolve(consumerRoot, projectSpec);
+    if (!isWithin(consumerRoot, configPath)) {
+      throw new Error(`TypeScript project path escapes consumer artifact: ${projectSpec}`);
+    }
+    const info = await stat(configPath).catch(() => null);
+    if (!info?.isFile()) return { missing: true, project: projectSpec };
+    const configRead = ts.readConfigFile(configPath, ts.sys.readFile);
+    if (configRead.error) return { errors: [configRead.error], project: projectSpec };
+    const parsed = ts.parseJsonConfigFileContent(
+      configRead.config,
+      ts.sys,
+      resolve(configPath, ".."),
+      { noEmit: true },
+      configPath
+    );
+    return {
+      project: projectSpec,
+      errors: parsed.errors,
+      rootNames: parsed.fileNames,
+      options: { ...parsed.options, noEmit: true },
+      projectReferences: parsed.projectReferences
+    };
+  }
+
+  if (!projectSpec || typeof projectSpec !== "object" ||
+    !Array.isArray(projectSpec.entrypoints) || projectSpec.entrypoints.length === 0) {
+    throw new TypeError("A TypeScript project must be a tsconfig path or an entrypoints object");
+  }
+  const rootNames = [];
+  for (const entry of projectSpec.entrypoints) {
+    if (typeof entry !== "string" || entry.length === 0) {
+      throw new TypeError("TypeScript entrypoints must be non-empty relative paths");
+    }
+    const file = resolve(consumerRoot, entry);
+    if (!isWithin(consumerRoot, file)) {
+      throw new Error(`TypeScript entrypoint escapes consumer artifact: ${entry}`);
+    }
+    const info = await stat(file).catch(() => null);
+    if (!info?.isFile()) return { missing: true, project: projectSortKey(projectSpec), missingEntry: entry };
+    rootNames.push(file);
+  }
+  return {
+    project: projectSortKey(projectSpec),
+    errors: [],
+    rootNames,
+    options: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.NodeNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeNext,
+      strict: true,
+      skipLibCheck: false,
+      noEmit: true,
+      ...(projectSpec.compiler_options ?? {})
+    },
+    projectReferences: undefined
+  };
 }
 
 export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typescript: suppliedTs } = {}) {
@@ -130,75 +194,45 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
     }
 
     const consumerRoot = resolve(artifact.path);
-    for (const projectPath of [...consumer.typescript_projects].sort()) {
-      if (typeof projectPath !== "string" || projectPath.length === 0) {
-        throw new TypeError("typescript_projects entries must be non-empty relative paths");
-      }
-      const configPath = resolve(consumerRoot, projectPath);
-      if (!isWithin(consumerRoot, configPath)) {
-        throw new Error(`TypeScript project path escapes consumer artifact: ${projectPath}`);
-      }
-      let fileInfo;
-      try {
-        fileInfo = await stat(configPath);
-      } catch {
+    for (const projectSpec of [...consumer.typescript_projects].sort((a, b) =>
+      projectSortKey(a).localeCompare(projectSortKey(b))
+    )) {
+      const prepared = await makeProject(ts, consumerRoot, projectSpec);
+      if (prepared.missing) {
         incomplete = true;
         projects.push({
           consumer_package: consumer.package,
-          project: projectPath,
+          project: prepared.project,
           status: "not_run",
-          reason: "TypeScript project configuration was not found"
+          reason: prepared.missingEntry
+            ? `TypeScript entrypoint was not found: ${prepared.missingEntry}`
+            : "TypeScript project configuration was not found"
         });
         continue;
       }
-      if (!fileInfo.isFile()) {
-        incomplete = true;
-        projects.push({
-          consumer_package: consumer.package,
-          project: projectPath,
-          status: "not_run",
-          reason: "TypeScript project configuration path is not a file"
-        });
-        continue;
-      }
-
-      const configRead = ts.readConfigFile(configPath, ts.sys.readFile);
-      if (configRead.error) {
-        diagnostics.push(diagnosticRecord(ts, configRead.error, consumer.package, consumerRoot, providerRoots));
-        projects.push({ consumer_package: consumer.package, project: projectPath, status: "failed" });
-        continue;
-      }
-      const parsed = ts.parseJsonConfigFileContent(
-        configRead.config,
-        ts.sys,
-        resolve(configPath, ".."),
-        { noEmit: true },
-        configPath
-      );
-      const configErrors = [...parsed.errors];
-      if (configErrors.length > 0) {
-        diagnostics.push(...configErrors.map((item) =>
+      if (prepared.errors?.length) {
+        diagnostics.push(...prepared.errors.map((item) =>
           diagnosticRecord(ts, item, consumer.package, consumerRoot, providerRoots)
         ));
-        projects.push({ consumer_package: consumer.package, project: projectPath, status: "failed" });
+        projects.push({ consumer_package: consumer.package, project: prepared.project, status: "failed" });
         continue;
       }
-      if (parsed.fileNames.length === 0) {
+      if (prepared.rootNames.length === 0) {
         incomplete = true;
         projects.push({
           consumer_package: consumer.package,
-          project: projectPath,
+          project: prepared.project,
           status: "partial",
           reason: "TypeScript project contains no source files"
         });
         continue;
       }
 
-      const host = ts.createCompilerHost(parsed.options);
+      const host = ts.createCompilerHost(prepared.options);
       const program = ts.createProgram({
-        rootNames: parsed.fileNames,
-        options: parsed.options,
-        projectReferences: parsed.projectReferences,
+        rootNames: prepared.rootNames,
+        options: prepared.options,
+        projectReferences: prepared.projectReferences,
         host
       });
       const projectDiagnostics = ts.getPreEmitDiagnostics(program);
@@ -212,7 +246,7 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
           const resolution = ts.resolveModuleName(
             moduleSpecifier,
             sourceFile.fileName,
-            parsed.options,
+            prepared.options,
             host
           ).resolvedModule;
           const resolvedFile = resolution?.resolvedFileName ?? null;
@@ -233,8 +267,8 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
       projects.push({
         consumer_package: consumer.package,
         consumer_version: selected.get(consumer.package),
-        project: projectPath,
-        source_files: parsed.fileNames.length,
+        project: prepared.project,
+        source_files: prepared.rootNames.length,
         diagnostics: projectDiagnostics.length,
         status: hasErrors ? "failed" : "passed"
       });
@@ -260,7 +294,9 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
 
   const hasErrors = diagnostics.some((item) => item.severity === "error");
   const hasProjects = projects.some((item) => item.status === "passed" || item.status === "failed");
-  const status = hasErrors ? "failed" : incomplete || !hasProjects ? (hasProjects ? "partial" : "not_run") : "static_api_passed";
+  const status = hasErrors ? "failed" : incomplete || !hasProjects
+    ? (hasProjects ? "partial" : "not_run")
+    : "static_api_passed";
   return {
     schema_version: 1,
     status,
