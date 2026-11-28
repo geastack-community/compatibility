@@ -35,6 +35,7 @@ Start with `geastack/core` and its direct package consumers. Expand the reposito
 
 - [Architecture](docs/architecture.md)
 - [Evidence model](docs/evidence-model.md)
+- [Initial source survey](docs/initial-source-survey.md)
 
 ## Status
 
