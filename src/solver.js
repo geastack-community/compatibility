@@ -91,7 +91,9 @@ function propagate(state, packageByName, edgesBySource, kinds) {
         // Optional peer dependencies constrain the solution only when the peer
         // package is independently selected or required by another dependency.
         // Leave the edge unprocessed so a later search assignment can activate it.
-        if (edge.dependency.kind === "peer" && edge.dependency.optional === true &&
+        if (kinds.has("peer") &&
+          edge.dependency.kind === "peer" &&
+          edge.dependency.optional === true &&
           !state.assignments.has(edge.dependency.name) &&
           !state.constraints.has(edge.dependency.name)) {
           continue;
@@ -100,20 +102,21 @@ function propagate(state, packageByName, edgesBySource, kinds) {
         state.processed.add(key);
         changed = true;
 
+        if (!kinds.has(edge.dependency.kind)) {
+          state.excluded.push({
+            from: { ...edge.from },
+            dependency: { ...edge.dependency },
+            reason: "dependency_kind_not_enabled",
+            resolution_type: edge.resolution.type
+          });
+          continue;
+        }
+
         if (edge.resolution.type === "external") {
           state.external.push({
             from: { ...edge.from },
             dependency: { ...edge.dependency },
             status: "not_analyzed"
-          });
-          continue;
-        }
-
-        if (!kinds.has(edge.dependency.kind)) {
-          state.excluded.push({
-            from: { ...edge.from },
-            dependency: { ...edge.dependency },
-            reason: "dependency_kind_not_enabled"
           });
           continue;
         }
