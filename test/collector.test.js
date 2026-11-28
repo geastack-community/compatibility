@@ -30,6 +30,13 @@ test("collects tags, release metadata, npm versions and source manifest", async 
         prerelease: false,
         draft: false,
         html_url: "https://github.com/example/project/releases/tag/v1.0.0"
+      }, {
+        tag_name: "release-without-tag",
+        name: "Unmatched release",
+        published_at: "2026-01-02T00:00:00Z",
+        prerelease: false,
+        draft: false,
+        html_url: "https://github.com/example/project/releases/tag/release-without-tag"
       }]);
     }
     if (url === "https://registry.npmjs.org/@example%2fproject") {
@@ -73,6 +80,8 @@ test("collects tags, release metadata, npm versions and source manifest", async 
   assert.equal(snapshot.sources.length, 1);
   assert.equal(snapshot.sources[0].tags[0].commit_sha, "abc123");
   assert.equal(snapshot.sources[0].tags[0].release.name, "1.0.0");
+  assert.equal(snapshot.sources[0].repository_release_count, 2);
+  assert.deepEqual(snapshot.sources[0].unmatched_releases.map((release) => release.tag_name), ["release-without-tag"]);
   assert.equal(snapshot.sources[0].tags[0].package_manifest.version, "1.0.0");
   assert.deepEqual(snapshot.sources[0].npm.versions[0].source_match, {
     package_tag_match: { status: "matched", tag: "v1.0.0" },
@@ -213,6 +222,8 @@ test("reuses repository tag and release inventories for monorepo packages", asyn
   });
 
   assert.equal(snapshot.sources.length, 2);
+  assert.equal(snapshot.sources[0].tags[0].package_tag_version, null);
+  assert.equal(snapshot.sources[1].tags[0].package_tag_version, null);
   assert.equal(calls.filter((url) => url.includes("/tags?")).length, 1);
   assert.equal(calls.filter((url) => url.includes("/releases?")).length, 1);
 });
