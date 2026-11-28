@@ -119,7 +119,7 @@ export async function collectSources({
       }),
       fetchJson(`${NPM_REGISTRY}/${encodePackageName(source.package)}`, {
         fetchImpl,
-        headers: { accept: "application/vnd.npm.install-v1+json" }
+        headers: { accept: "application/json" }
       })
     ]);
 
