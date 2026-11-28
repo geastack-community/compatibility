@@ -52,17 +52,19 @@ A solver result means only that the encoded constraints are satisfiable. It does
 
 ### 4. Static API analysis
 
-The important comparison is consumer-to-provider compatibility:
+The analysis is consumer-to-provider, not a wholesale comparison of exported symbol lists.
 
-1. Parse each consumer in its actual compilation context.
-2. Identify references/includes that cross package boundaries.
-3. Resolve those references against the selected provider version.
-4. Check declarations, definitions, types, namespaces, templates, inheritance, enums, macros, and relevant conditional-compilation branches.
-5. Report unresolved or incompatible references with source locations and confidence.
+1. Acquire the exact selected npm artifacts and verify their integrity.
+2. Identify the consumer source files and actual target/build contexts.
+3. Resolve imports, package subpaths, and C/C++ includes to selected provider artifacts.
+4. Check only references made by the consumer, including references to internal headers when they are actually consumed.
+5. Report mismatches with source locations, package identities, frontend/toolchain versions, and target context.
 
-Use libclang/Clang tooling as the semantic C/C++ analysis foundation where compile commands and toolchain support are available. Tree-sitter can provide fast syntax-level indexing or fallback parsing. Universal Ctags is useful for symbol indexing, but is not sufficient for semantic compatibility decisions.
+GeaStack has multiple relevant language surfaces. Use the TypeScript compiler API/type checker for TypeScript imports and declarations. Use Clang semantic analysis for C and C++ translation units with their real compilation commands, include paths, macro definitions, language standard, and target triple. Do not use regex or a symbol indexer as the semantic authority.
 
-Do not compare every exported symbol pair indiscriminately. Unused API changes should not automatically invalidate a set. Conversely, do not assume that only public APIs matter: if a package consumes an internal header or implementation detail, that dependency must be represented.
+Missing artifacts, source inputs, compile commands, or toolchains must result in `not_run` or `partial`, never an implicit pass. A successful static check does not establish ABI, linking, or runtime compatibility.
+
+See [Static API analysis](api-analysis.md) for the input plan, artifact identity, frontends, report schema, and rollout.
 
 ### 5. Integration validation
 
@@ -89,4 +91,4 @@ A complete candidate set still needs global consistency checks. Pairwise compati
 
 ## Suggested implementation boundaries
 
-Keep collection, dependency solving, static analysis, validation, and registry storage as separate modules with stable JSON interchange formats. This allows early stages to be implemented and tested locally without requiring a working hosted CI system or the complete Clang toolchain.
+Keep collection, graph building, solving, static analysis, integration validation, and registry storage as separate modules with stable JSON interchange formats. Each stage should be runnable locally and should preserve explicit evidence for its exact inputs. This allows early stages to be implemented and tested without hosted CI or a complete platform toolchain.
