@@ -16,7 +16,7 @@ The analyzer is designed as a staged pipeline:
 
 1. **Collect sources** — discover Git tags/releases and published package artifacts.
 2. **Build dependency constraints** — extract package dependencies and version ranges.
-3. **Generate candidates** — use constraint solving to avoid blindly enumerating the Cartesian product of every package version.
+3. **Solve dependency constraints** — use propagation and backtracking to select a dependency-consistent candidate set without enumerating the Cartesian product of every package version.
 4. **Check API consistency** — analyze the APIs actually consumed across package boundaries.
 5. **Validate integrations** — build, link, and run tests where an execution environment is available.
 6. **Publish evidence** — record exact versions, source commits, artifact identities, targets, toolchains, and validation outcomes.
@@ -43,8 +43,8 @@ Start with `geastack/core` and its direct package consumers. Expand the reposito
 - [Evidence model](docs/evidence-model.md)
 - [Initial source survey](docs/initial-source-survey.md)
 - [Source collection](docs/source-collector.md)
-- [Dependency graph](docs/dependency-graph.md)
+- [Dependency graph](docs/dependency-graph.md)\n- [Dependency constraint solver](docs/constraint-solver.md)
 
 ## Status
 
-Initial scaffolding, local source collector, and dependency graph builder. No package set is currently certified by this repository. Live inventory collection and compatibility validation remain separate steps.
+Initial scaffolding, local source collector, dependency graph builder, and first constraint solver. No package set is currently certified by this repository. Live inventory collection and compatibility validation remain separate steps.
