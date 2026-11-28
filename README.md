@@ -43,7 +43,8 @@ Start with `geastack/core` and its direct package consumers. Expand the reposito
 - [Evidence model](docs/evidence-model.md)
 - [Initial source survey](docs/initial-source-survey.md)
 - [Source collection](docs/source-collector.md)
+- [Dependency graph](docs/dependency-graph.md)
 
 ## Status
 
-Initial scaffolding and local source collector. No package set is currently certified by this repository. The collector has not yet been executed against the live source inventory.
+Initial scaffolding, local source collector, and dependency graph builder. No package set is currently certified by this repository. Live inventory collection and compatibility validation remain separate steps.
