@@ -230,3 +230,35 @@ test("resolves TSX implementation imports when JSX is explicitly configured", as
     await rm(input.root, { recursive: true, force: true });
   }
 });
+
+
+test("checks imports resolved from integrity-verified external artifacts", async () => {
+  const input = await fixture("export interface Thing { id: string }\\n");
+  const externalRoot = join(input.root, "artifacts", "_external", "external-package");
+  const externalLink = join(input.root, "artifacts", "node_modules", "external-package");
+  await mkdir(externalRoot, { recursive: true });
+  await writeFile(join(externalRoot, "package.json"), JSON.stringify({
+    name: "external-package",
+    version: "2.0.0",
+    types: "./index.d.ts"
+  }));
+  await writeFile(join(externalRoot, "index.d.ts"), "export interface External { value: string }\\n");
+  await symlink(externalRoot, externalLink, process.platform === "win32" ? "junction" : "dir");
+  await writeFile(join(input.artifacts.packages[0].path, "index.d.ts"),
+    'import type { External } from "external-package";\\nexport declare const value: External;\\n');
+  input.artifacts.external_packages = [{
+    package: "external-package",
+    version: "2.0.0",
+    path: externalRoot,
+    integrity: "sha512-verified",
+    verified_integrity: { algorithm: "sha512", digest: "verified" }
+  }];
+  try {
+    const result = await analyzeTypeScriptProjects({ ...input, typescript: ts });
+    assert.equal(result.status, "static_api_passed");
+    assert.equal(result.references[0].resolution_status, "external_verified");
+    assert.equal(result.external_artifacts[0].package, "external-package");
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
