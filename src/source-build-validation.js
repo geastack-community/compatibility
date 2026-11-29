@@ -171,8 +171,15 @@ export async function validateSourceBuilds({ solution, snapshot, plan, workspace
       });
       continue;
     }
-    const repository = context.repository ?? source.repository;
-    const packageDirectory = safeRelativePath(context.package_directory ?? source.package_directory ?? ".", "package_directory");
+    const repository = source.repository;
+    if (!repository || (context.repository && context.repository !== repository)) {
+      throw new Error(`Source repository mapping does not match collected metadata for ${target.package}`);
+    }
+    const collectedPackageDirectory = source.package_directory ?? ".";
+    if (context.package_directory && context.package_directory !== collectedPackageDirectory) {
+      throw new Error(`Source package-directory mapping does not match collected metadata for ${target.package}`);
+    }
+    const packageDirectory = safeRelativePath(collectedPackageDirectory, "package_directory");
     const targetRoot = join(workspace, "sources", target.package.replace(/^@/, "").replaceAll("/", "__"));
     await mkdir(join(workspace, "sources"), { recursive: true });
     const checkout = await checkoutExactCommit(repository, commit, targetRoot);
