@@ -47,7 +47,7 @@ export function validateArchiveEntries(listing) {
   if (entries.length === 0) throw new Error("npm tarball archive is empty");
   let archiveRoot;
   for (const entry of entries) {
-    const normalized = entry.replaceAll("\\\\", "/");
+    const normalized = entry.replaceAll(String.fromCharCode(92), "/");
     if (normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized)) {
       throw new Error(`Unsafe absolute path in npm tarball: ${entry}`);
     }
