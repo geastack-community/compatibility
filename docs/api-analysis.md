@@ -45,7 +45,7 @@ ABI and runtime checks belong to later integration-validation stages.
 
 The analyzer must consume the exact selected package versions from a solver result. It must not silently substitute a repository default branch or the newest npm version.
 
-For each selected package, acquire the published npm tarball for the exact version and require a supported SHA-2 SRI value from npm metadata. The implementation prefers SHA-512, verifies bytes before extraction, rejects malformed stronger integrity tokens, archive path traversal, links and special files, checks the extracted manifest name/version, and creates a local node_modules view without running package scripts. Preserve:
+For each selected package, acquire the published npm tarball for the exact version and require a supported SHA-2 SRI value from npm metadata. The implementation prefers SHA-512, verifies bytes before extraction, rejects malformed stronger integrity tokens, archive path traversal, links and special files, checks the extracted manifest name/version, and creates a local node_modules view without running package scripts. External npm packages are stored under a separate `_external/` tree and recorded separately from solver-selected GeaStack packages. Their runtime dependencies and required peer dependencies are recursively resolved. The v1 resolver requires one version to satisfy all observed ranges for a package name; it does not emulate npm nested multi-version installation, so conflicting ranges remain explicitly unresolved and keep the result partial. Preserve:
 
 - package name and version;
 - tarball URL and npm integrity/hash;
@@ -61,7 +61,7 @@ Consumer analysis also needs the consumer's source translation units. Prefer the
 
 ### TypeScript
 
-The first implementation uses the TypeScript compiler API/type checker rather than regular expressions or a handwritten declaration parser. It accepts either a package-local tsconfig.json or explicit declaration/source entrypoints with compiler options.
+The TypeScript frontend uses the TypeScript compiler API/type checker rather than regular expressions or a handwritten declaration parser. It accepts either a package-local tsconfig.json or explicit declaration/source entrypoints with compiler options. External npm dependencies are resolved from the solver-reported ranges, acquired as exact versions from the official registry, and verified independently from selected GeaStack artifacts.
 
 - Resolve imports using the selected package's `exports`, `types`, `typesVersions`, and supported package subpaths.
 - Use the consumer's actual `tsconfig.json` options, especially `module`, `moduleResolution`, `lib`, `types`, `paths`, `conditions`, and JSX settings. Do not impose one global module or ambient-library environment on every package.
@@ -161,7 +161,7 @@ When a provider changes, reanalyze consumers that actually reference changed dec
 
 1. Validate artifact acquisition and TypeScript checks against real GeaStack package tarballs and consumer plans.
 2. Add source-checkout identity support when implementation sources are not included in published artifacts.
-3. Acquire the external dependencies required by TypeScript projects and verify their artifact integrity.
+3. Extend external dependency resolution to npm-compatible nested multi-version layouts and platform-conditional optional dependencies; the current v1 resolver conservatively reports conflicting ranges as unresolved.
 4. Implement Clang checks using real compilation databases for C/C++ consumers.
 5. Add regression fixtures for removed exports, incompatible types/signatures, missing headers, macro-dependent declarations, and unused API changes.
 6. Record static evidence separately from build/link/test evidence and expand the package/target matrix only when local commands and toolchains are reproducible.
@@ -195,7 +195,7 @@ The repository includes an initial plan at `config/api-analysis.json`. It checks
 - `@geastack/geatsc-plugin-gea` — `dist/index.d.ts`
 - `@geastack/compiler` — `dist/compiler.d.ts`
 
-This is deliberately a declaration-surface smoke check, not a claim that every implementation source file or consumer integration has been checked. External modules that are not among the selected artifacts remain unverified and can make the result `partial`.
+This is deliberately a declaration-surface smoke check, not a claim that every implementation source file or consumer integration has been checked. External artifacts are recorded separately from selected GeaStack artifacts; imports resolved from their verified roots are marked `external_verified`. Any dependency that cannot be resolved to one exact version, downloaded, integrity-checked, or safely extracted remains unverified and makes the result `partial`.
 
 To run the initial plan against a solver result:
 
@@ -243,7 +243,7 @@ Or check selected published declaration entrypoints directly when a package does
 }
 ~~~
 
-The declaration path above is illustrative. Use the actual types, typings, or exports declaration path from the extracted package.json. Artifact acquisition creates a local node_modules view of the selected package set so TypeScript can resolve internal package imports. Third-party packages are not acquired in this implementation slice. Imports that resolve from the host environment but are outside the consumer and selected artifact roots are also treated as unverified; they are reported as not analyzed and prevent a complete pass. A locally installed dependency cannot silently turn an incomplete analysis into a pass.
+The declaration path above is illustrative. Use the actual types, typings, or exports declaration path from the extracted package.json. Artifact acquisition creates a local node_modules view of the selected package set so TypeScript can resolve internal package imports. External npm packages are acquired separately from the solver-selected GeaStack packages. Only packages resolved to those integrity-verified external artifact roots count as `external_verified`. Host-installed packages outside the recorded artifact roots remain unverified. Optional peer dependencies are not required by the external resolver; optional dependencies are not installed in this initial implementation. Any unresolved external dependency remains visible in the artifact manifest and keeps the analysis partial.
 
 Run the TypeScript frontend:
 
