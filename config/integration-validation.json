@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "description": "Consumer integration checks against exact npm artifacts. No npm install or lifecycle scripts are executed.",
+  "files": {
+    "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2022\",\n    \"module\": \"NodeNext\",\n    \"moduleResolution\": \"NodeNext\",\n    \"strict\": true,\n    \"skipLibCheck\": false,\n    \"types\": [\"node\"],\n    \"rootDir\": \"src\",\n    \"outDir\": \"dist\",\n    \"noEmitOnError\": true\n  },\n  \"include\": [\"src/**/*.ts\"]\n}\n",
+    "src/package-surface.ts": "import type { GeaJsxElement, ViewProps } from \"@geastack/core\";\nimport type { GeatscPlugin } from \"@geastack/compiler/plugin\";\n\nexport type CoreElement = GeaJsxElement;\nexport type CoreViewProps = ViewProps;\nexport type EngineView = typeof import(\"@geastack/engine\").View;\nexport type CompilerSurface = typeof import(\"@geastack/compiler\");\nexport type GeaPluginFactory = typeof import(\"@geastack/geatsc-plugin-gea\").geatscPlugin;\nexport type GeaPluginInstance = ReturnType<GeaPluginFactory>;\nexport type PluginContract = GeatscPlugin;\n",
+    "src/runtime-smoke.mjs": "import assert from \"node:assert/strict\";\n\nconst compiler = await import(\"@geastack/compiler\");\nassert.ok(Object.keys(compiler).length > 0, \"compiler package should expose its public module\");\n\nconst geaPlugin = await import(\"@geastack/geatsc-plugin-gea\");\nassert.equal(typeof geaPlugin.geatscPlugin, \"function\");\nassert.equal(geaPlugin.geatscPlugin().name, \"gea\");\n\nconst nodeCompat = await import(\"@geastack/node-compat\");\nassert.equal(typeof nodeCompat.default, \"function\");\nassert.ok(nodeCompat.default(), \"node-compat plugin factory should return a plugin\");\n"
+  },
+  "typescript_projects": ["tsconfig.json"],
+  "runtime_commands": [
+    {
+      "executable": "node",
+      "args": ["src/runtime-smoke.mjs"],
+      "timeout_ms": 120000
+    }
+  ]
+}
