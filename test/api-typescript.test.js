@@ -171,9 +171,9 @@ test("rejects tsconfig path aliases that shadow a selected internal provider art
 });
 
 test("uses the configured standard library set for custom platform globals", async () => {
-  const input = await fixture("export interface Thing { id: string }\\n");
+  const input = await fixture("export interface Thing { id: string }\n");
   await writeFile(join(input.artifacts.packages[0].path, "index.d.ts"),
-    'declare global { interface Navigator { geolocation: "Gea" } }\\nexport {};\\n');
+    'declare global { interface Navigator { geolocation: "Gea" } }\nexport {};\n');
   input.plan.consumers[0].typescript_projects = [{
     entrypoints: ["index.d.ts"],
     compiler_options: { lib: ["ES2022"], types: [], skipLibCheck: false }
@@ -188,11 +188,11 @@ test("uses the configured standard library set for custom platform globals", asy
 });
 
 test("supports extensionless declaration imports under bundler resolution", async () => {
-  const input = await fixture("export interface Thing { id: string }\\n");
+  const input = await fixture("export interface Thing { id: string }\n");
   await writeFile(join(input.artifacts.packages[0].path, "local.d.ts"),
-    "export interface Local { value: string }\\n");
+    "export interface Local { value: string }\n");
   await writeFile(join(input.artifacts.packages[0].path, "index.d.ts"),
-    'export type { Local } from "./local";\\n');
+    'export type { Local } from "./local";\n');
   input.plan.consumers[0].typescript_projects = [{
     entrypoints: ["index.d.ts"],
     compiler_options: { module: "ESNext", moduleResolution: "Bundler", skipLibCheck: false }
