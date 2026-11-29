@@ -290,7 +290,7 @@ export async function validateIntegration({ solution, artifacts, plan, workspace
   const failed = typecheckFailed || runtimeFailed;
   const incomplete = typecheckIncomplete || runtimeIncomplete || externalUnresolved;
   const ran = projects.length > 0 || runtimeCommands.length > 0;
-  const status = failed ? "failed" : !ran ? "not_run" : incomplete ? "partial" : "integration_passed";
+  const status = failed ? "failed" : incomplete ? "partial" : !ran ? "not_run" : "integration_passed";
   return {
     schema_version: 1,
     status,
