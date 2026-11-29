@@ -35,7 +35,7 @@ function validateRelativePath(path, label) {
     path.split("/").includes("..")) {
     throw new TypeError(`${label} must be a canonical relative path without traversal`);
   }
-  if (path.split("/")[0] === "node_modules") {
+  if (path.split("/").includes("node_modules")) {
     throw new TypeError(`${label} must not overwrite acquired node_modules packages`);
   }
   const target = resolve("/integration-workspace", path);
