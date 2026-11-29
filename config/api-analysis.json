@@ -6,11 +6,17 @@
       "package": "@geastack/engine",
       "typescript_projects": [
         {
-          "entrypoints": ["components/index.d.ts"],
+          "entrypoints": [
+            "components/index.d.ts"
+          ],
           "compiler_options": {
             "target": "ES2022",
-            "module": "NodeNext",
-            "moduleResolution": "NodeNext",
+            "module": "ESNext",
+            "moduleResolution": "Bundler",
+            "lib": [
+              "ES2022"
+            ],
+            "types": [],
             "strict": true,
             "skipLibCheck": false
           }
@@ -21,7 +27,9 @@
       "package": "@geastack/geatsc-plugin-gea",
       "typescript_projects": [
         {
-          "entrypoints": ["dist/index.d.ts"],
+          "entrypoints": [
+            "dist/index.d.ts"
+          ],
           "compiler_options": {
             "target": "ES2022",
             "module": "NodeNext",
@@ -36,7 +44,9 @@
       "package": "@geastack/compiler",
       "typescript_projects": [
         {
-          "entrypoints": ["dist/compiler.d.ts"],
+          "entrypoints": [
+            "dist/compiler.d.ts"
+          ],
           "compiler_options": {
             "target": "ES2022",
             "module": "NodeNext",
