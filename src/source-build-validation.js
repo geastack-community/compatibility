@@ -199,6 +199,9 @@ export async function validateSourceBuilds({ solution, snapshot, plan, workspace
     if (target.commands.length === 0) {
       targets.push({
         package: target.package, version, source_commit: commit,
+        source_revision_match: true,
+        source_checkout: "not_attempted",
+        source_manifest_verified: null,
         status: "not_run",
         reason: "No source build/check commands are configured for this package",
         commands: []
