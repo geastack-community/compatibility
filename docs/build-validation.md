@@ -16,7 +16,7 @@ Every command must be declared in `config/build-validation.json` (or another exp
 - runs with the package artifact as the default working directory;
 - permits only relative working directories contained in the resolved package artifact;
 - rejects working directories that escape through path traversal or symlinks;
-- supplies a small inherited environment (`PATH` and platform temporary/system variables) plus explicit per-command string overrides;
+- supplies a small inherited environment (`PATH`, home, and platform temporary/system variables), explicitly allowlisted inherited toolchain variables, and per-command string overrides;
 - enforces a per-command timeout (default 120 seconds; maximum 600 seconds);
 - caps captured stdout/stderr at 4 MiB;
 - stops a target after its first non-passing command;
@@ -52,7 +52,7 @@ A plan has `schema_version: 1` and a `targets` array. Each target names one solv
 
 All arguments are literal strings. Shell operators, pipes, redirects, and variable expansion are not interpreted. If a command needs several steps, declare them as separate command records. The next command runs only if the preceding command succeeds.
 
-The `cwd` is relative to the package artifact root and defaults to `.`. Absolute paths and paths resolving outside the artifact root are rejected. `timeout_ms` is optional and must be between 1 and 600000. The optional `env` object contains explicit string overrides.
+The `cwd` is relative to the package artifact root and defaults to `.`. Absolute paths and paths resolving outside the artifact root are rejected. `timeout_ms` is optional and must be between 1 and 600000. The optional `env` object contains explicit string overrides. The optional `inherit_env` array names host environment variables to pass through; values are never copied into the report. Use it only for specific toolchain variables required by a command.
 
 A target with an empty `commands` array is intentionally `not_run`; this is preferable to guessing a build command from an npm package manifest.
 
@@ -150,3 +150,65 @@ npm run validate-source-builds -- \\
 ~~~
 
 The checkout and configured commands require network access and execute with the current user's permissions. This is not a sandbox. Only use trusted source repositories and explicitly reviewed commands. The report records exact commit identity, manifest verification, command argv, output, exit status, and evidence scope.
+
+
+## Native consumer build: GeaStack WASM simulator
+
+Core and Engine are consumer-built packages: their C/C++ sources are compiled as part of an application target rather than through standalone package build scripts. The WASM simulator is a reproducible consumer path for this stage. It runs the real Gea CLI's simulator build adapter, generates C++ from a small TSX app, compiles the generated and framework C/C++ translation units with Emscripten, links the WebAssembly module, and verifies the output's WASM magic bytes.
+
+This is an artifact-consumer check, not a source-checkout build. It consumes only the exact npm tarballs acquired and integrity-verified for the solver result. The solver root is `@geastack/cli`, not just `@geastack/engine`, because the real build closure also requires the CLI, Simulator, Targets, Host, Elements, GeaOS, Compiler, and Gea plugin.
+
+### Prerequisites
+
+- Node.js compatible with the selected CLI package (the current CLI manifest requires Node.js >=22).
+- Bash.
+- An activated Emscripten SDK with both `emcc` and `em++` on `PATH`.
+- The environment variables needed by the active Emscripten SDK. The plan explicitly inherits only `HOME`, `EMSDK`, `EM_CONFIG`, `EMSDK_NODE`, `EMSDK_PYTHON`, `PYTHON`, and `JAVA_HOME`, in addition to the validator's normal `PATH` and temporary/system variables.
+
+Activate Emscripten in the same shell before running the validation:
+
+~~~sh
+source /path/to/emsdk/emsdk_env.sh
+emcc --version
+em++ --version
+~~~
+
+The plan limits the native compile pool to two jobs by setting `GEA_WEB_JOBS=2`. Increase it only when the available memory permits.
+
+### Run
+
+First solve the complete CLI dependency closure from the latest collected snapshot:
+
+~~~sh
+npm run solve -- \\
+  --roots @geastack/cli@^0.1.128 \\
+  --input data/graphs/latest.json \\
+  --output data/solutions/latest-wasm.json
+~~~
+
+Acquire and verify every selected internal and external npm artifact:
+
+~~~sh
+npm run acquire-artifacts -- \\
+  --solution data/solutions/latest-wasm.json \\
+  --output data/artifacts/latest-wasm
+~~~
+
+Then run the consumer build fixture:
+
+~~~sh
+npm run validate-integration -- \\
+  --solution data/solutions/latest-wasm.json \\
+  --artifacts data/artifacts/latest-wasm.json \\
+  --plan config/native-consumer-validation.json \\
+  --workspace data/integration-validation/latest-wasm-v1 \\
+  --output data/integration-validation/latest-wasm-v1.json
+~~~
+
+Use a fresh workspace for every run. The workspace is retained for inspection. No `npm install` or package lifecycle scripts are executed by artifact acquisition or workspace materialization.
+
+### Evidence scope
+
+A passing result means the selected exact npm artifacts supported the configured TSX consumer's Gea C++ generation and Emscripten compilation/link step, and the output was recognized as a WebAssembly module. It does not prove ESP32 firmware compilation, board flashing, browser execution, app behavior, or the correctness of unconfigured targets. The WASM build uses the simulator's embedded-renderer path and the default `esp32-s3-touch-amoled-2.06` C++ board profile.
+
+**This is not a sandbox.** The Gea CLI, compiler, compiler plugins, simulator build scripts, Emscripten, and any child processes execute with the current user's permissions. Only run artifacts and toolchains you trust.
