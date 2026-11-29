@@ -178,7 +178,12 @@ async function validateSourceBuild() {
   console.log(result.warning);
   for (const target of result.targets) {
     console.log(`${target.status} ${target.package}@${target.version ?? "?"}: ${target.reason ?? target.evidence_scope ?? ""}`);
-    if (target.source_commit) console.log(`  source commit: ${target.source_commit}; manifest verified: ${target.source_manifest_verified ? "yes" : "no"}`);
+    if (target.source_commit) {
+      const manifestStatus = target.source_manifest_verified === true
+        ? "yes"
+        : target.source_manifest_verified === false ? "no" : "not checked";
+      console.log(`  source commit: ${target.source_commit}; manifest verified: ${manifestStatus}`);
+    }
     for (const checkout of target.checkout_commands ?? []) {
       console.log(`  checkout ${checkout.status}: ${checkout.executable} ${checkout.args.join(" ")}`);
       if (checkout.message) console.log(`    ${checkout.message}`);
