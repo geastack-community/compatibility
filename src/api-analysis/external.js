@@ -14,7 +14,7 @@ function compareText(left, right) {
 
 function validPackageName(name) {
   return typeof name === "string" &&
-    /^(?:@[a-z0-9._~-]+\\/)?[a-z0-9._~-]+$/i.test(name) &&
+    /^(?:@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/i.test(name) &&
     !name.split("/").some((part) => part === "." || part === "..");
 }
 
