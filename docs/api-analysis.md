@@ -64,7 +64,9 @@ Consumer analysis also needs the consumer's source translation units. Prefer the
 The first implementation uses the TypeScript compiler API/type checker rather than regular expressions or a handwritten declaration parser. It accepts either a package-local tsconfig.json or explicit declaration/source entrypoints with compiler options.
 
 - Resolve imports using the selected package's `exports`, `types`, `typesVersions`, and supported package subpaths.
-- Use the consumer's actual `tsconfig.json` options, especially `module`, `moduleResolution`, `paths`, `conditions`, `types`, and JSX settings.
+- Use the consumer's actual `tsconfig.json` options, especially `module`, `moduleResolution`, `lib`, `types`, `paths`, `conditions`, and JSX settings. Do not impose one global module or ambient-library environment on every package.
+- Use `moduleResolution: "Bundler"` only for declaration surfaces intended for bundler-based consumers; it permits extensionless relative imports and still honors package `exports`. Use `NodeNext` when validating Node.js ESM consumers, because it deliberately rejects extensionless ESM imports.
+- Model custom platform declarations explicitly. The Gea engine artifact's `@geastack/core` declarations define Gea-specific browser-like globals (including `Navigator` members) and canvas contracts. Including TypeScript's default `lib.dom.d.ts` creates duplicate/incompatible ambient declarations unrelated to the selected package graph. The engine plan therefore uses `lib: ["ES2022"]` and `types: []`, while keeping `skipLibCheck: false`; this avoids importing the host DOM model rather than suppressing declaration checking.
 - Type-check consumer references against the selected provider declarations.
 - Include re-exports and declaration-only entry points.
 - Do not count provider declarations that are not reachable through the package's declared public entry points as public API unless the consumer explicitly imports an allowed package subpath.
@@ -185,9 +187,9 @@ npm run acquire-artifacts -- \
   --manifest-output data/artifacts/latest-engine.json
 ~~~
 
-The repository now includes an initial plan at `config/api-analysis.json`. It checks the published declaration entrypoints for:
+The repository includes an initial plan at `config/api-analysis.json`. It checks the published declaration entrypoints for:
 
-- `@geastack/engine` — `components/index.d.ts`
+- `@geastack/engine` — `components/index.d.ts` (bundler resolution; ES2022 standard library only, because the selected Gea runtime declarations provide their own platform globals)
 - `@geastack/geatsc-plugin-gea` — `dist/index.d.ts`
 - `@geastack/compiler` — `dist/compiler.d.ts`
 
@@ -252,6 +254,16 @@ npm run analyze-api -- \
 ~~~
 
 The first implementation validates configured TypeScript projects and declaration entrypoints from the exact published artifacts. It does not yet acquire a separate Git source checkout when consumer implementation sources are absent from the npm tarball, and it does not implement C/C++ analysis. Missing project inputs produce not_run or partial; unresolved external dependencies produce partial; internal missing exports and type errors produce failed.
+
+### Initial real-artifact run: interpretation
+
+The first local run against the solver-selected set (`@geastack/engine@0.1.33`, `@geastack/core@0.1.66`, `@geastack/compiler@1.0.69`, `@geastack/geatsc-plugin-gea@0.1.28`) exposed configuration/environment mismatches as well as one unresolved external module:
+
+- The engine declaration entrypoint uses extensionless relative imports. The first plan incorrectly forced NodeNext resolution, which reports TS2834/TS2835. The corrected plan models the engine's bundler-oriented declaration surface with `module: ESNext` and `moduleResolution: Bundler`. This is not a claim of Node.js ESM declaration compatibility; a separate NodeNext profile would intentionally retain those findings until the package declarations are Node-compatible.
+- The core artifact declares Gea platform globals that overlap TypeScript's built-in DOM library. Loading both environments produced TS6200/TS2430 and apparent TS2717 conflicts for `Navigator.mediaDevices` and `Navigator.geolocation`. The engine plan now uses `lib: ["ES2022"]` and `types: []` so the custom Gea declarations are checked without merging the unrelated default DOM globals. `skipLibCheck` remains false, so genuine declaration errors are not blanket-suppressed.
+- The compiler declaration graph imports the package-private `#typescript` specifier, which resolves to the compatibility repository's installed TypeScript package rather than one of the selected npm artifacts. This remains explicitly unverified and makes the compiler project/top-level result partial. It is not evidence that `dist/semantics/package-sources.d.ts` itself is outside the compiler tarball; that file is the importer. The missing artifact is the external TypeScript dependency.
+
+The local rerun is required to confirm whether the engine's TS2717 and DOM-related diagnostics disappear under the corrected target context. A clean result under this plan is still only a bundler/Gea-runtime declaration-surface check.
 
 ~~~
 npm run acquire-artifacts -- --solution <file> --output <directory>
