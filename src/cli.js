@@ -6,6 +6,7 @@ import { solveDependencyGraph } from "./solver.js";
 import { acquireSelectedArtifacts } from "./api-analysis/artifacts.js";
 import { analyzeTypeScriptProjects } from "./api-analysis/typescript.js";
 import { validateBuilds } from "./build-validation.js";
+import { validateIntegration } from "./integration-validation.js";
 
 function argument(name, fallback) {
   const index = process.argv.indexOf(name);
@@ -153,6 +154,40 @@ async function validateBuild() {
   if (result.status === "failed") process.exitCode = 1;
 }
 
+async function validateIntegrationArtifacts() {
+  const solutionPath = argument("--solution", "data/solutions/latest.json");
+  const artifactsPath = argument("--artifacts", "data/artifacts/latest.json");
+  const planPath = argument("--plan", "config/integration-validation.json");
+  const workspacePath = argument("--workspace", "data/integration-validation/latest");
+  const outputPath = argument("--output", "data/integration-validation/latest.json");
+  const [solution, artifacts, plan] = await Promise.all([
+    readJson(solutionPath, "solver solution"),
+    readJson(artifactsPath, "artifact manifest"),
+    readJson(planPath, "integration validation plan")
+  ]);
+  const result = await validateIntegration({
+    solution, artifacts, plan, workspaceDir: workspacePath
+  });
+  await writeSnapshot(result, outputPath);
+  console.log(`Artifact integration status: ${result.status}`);
+  console.log(`Internal packages: ${result.summary?.internal_packages ?? result.packages?.length ?? 0}; external packages: ${result.summary?.external_packages ?? 0}`);
+  console.log(`TypeScript projects passed: ${result.summary?.typescript_passed ?? 0}; runtime commands passed: ${result.summary?.runtime_passed ?? 0}`);
+  console.log(`Workspace: ${result.workspace ?? "not created"}`);
+  console.log(`Report: ${outputPath}`);
+  for (const project of result.typescript_projects ?? []) {
+    console.log(`${project.status} TypeScript ${project.project}`);
+    for (const diagnostic of project.diagnostics ?? []) {
+      console.log(`  ${diagnostic.severity} ${diagnostic.code}: ${diagnostic.message}`);
+    }
+  }
+  for (const command of result.runtime_commands ?? []) {
+    console.log(`${command.status} ${command.executable} ${command.args.join(" ")}`);
+    if (command.message) console.log(`  ${command.message}`);
+    if (command.stderr) console.log(command.stderr);
+  }
+  if (result.status === "failed") process.exitCode = 1;
+}
+
 async function main() {
   const command = process.argv[2];
   if (command === "collect") return collect();
@@ -161,6 +196,7 @@ async function main() {
   if (command === "acquire-artifacts") return acquireArtifacts();
   if (command === "analyze-api") return analyzeApi();
   if (command === "validate-builds") return validateBuild();
+  if (command === "validate-integration") return validateIntegrationArtifacts();
   console.error("Usage:");
   console.error("  npm run collect -- [--config config/sources.json] [--output data/snapshots/latest.json]");
   console.error("  npm run graph -- [--input data/snapshots/latest.json] [--output data/graphs/latest.json]");
@@ -168,6 +204,7 @@ async function main() {
   console.error("  npm run acquire-artifacts -- --solution <file> --output <directory>");
   console.error("  npm run analyze-api -- --solution <file> --artifacts <file> --plan <file> --output <file>");
   console.error("  npm run validate-builds -- --solution <file> --artifacts <file> --plan <file> --output <file>");
+  console.error("  npm run validate-integration -- --solution <file> --artifacts <file> --plan <file> --workspace <dir> --output <file>");
   process.exitCode = 2;
 }
 
