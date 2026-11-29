@@ -22,6 +22,14 @@ function safeRelativePath(value, label) {
   return value;
 }
 
+function isValidRepository(value) {
+  if (typeof value !== "string") return false;
+  const parts = value.split("/");
+  return parts.length === 2 && parts.every((part) =>
+    /^[A-Za-z0-9_.-]+$/.test(part) && part !== "." && part !== ".."
+  );
+}
+
 function safeEnv(overrides = {}) {
   const env = {};
   for (const key of ["PATH", "SystemRoot", "WINDIR", "TEMP", "TMP", "TMPDIR", "HOME"]) {
@@ -151,8 +159,7 @@ export async function validateSourceBuilds({ solution, snapshot, plan, workspace
     if (target.source?.package_directory !== undefined) {
       safeRelativePath(target.source.package_directory, "package_directory");
     }
-    if (target.source?.repository !== undefined &&
-        (!/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(target.source.repository) || target.source.repository.includes(".."))) {
+    if (target.source?.repository !== undefined && !isValidRepository(target.source.repository)) {
       throw new TypeError(`Invalid source repository for ${target.package}`);
     }
     for (const command of target.commands) validateCommand(command, target.package);
