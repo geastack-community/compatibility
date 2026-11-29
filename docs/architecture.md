@@ -94,3 +94,8 @@ A complete candidate set still needs global consistency checks. Pairwise compati
 ## Suggested implementation boundaries
 
 Keep collection, graph building, solving, static analysis, integration validation, and registry storage as separate modules with stable JSON interchange formats. Each stage should be runnable locally and should preserve explicit evidence for its exact inputs. This allows early stages to be implemented and tested without hosted CI or a complete platform toolchain.
+
+
+## Artifact integration validation
+
+Artifact integration validation materializes the exact selected internal and verified external npm artifacts into a dedicated consumer workspace, then compiles declared TypeScript consumer projects and runs explicit runtime smoke commands. It does not run npm installation or lifecycle scripts. Its evidence is limited to the configured consumer fixture; native compilation/linking and source reproducibility remain separate stages. See [integration validation](integration-validation.md).
