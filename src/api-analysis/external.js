@@ -41,16 +41,28 @@ export async function resolveExternalPackages(solution, options = {}) {
   if (typeof fetchImpl !== "function") throw new TypeError("A Fetch API implementation is required");
 
   const constraints = new Map();
+  const internal = new Map((solution.selected ?? []).map((item) => [item.package, item.version]));
+  const unresolved = new Map();
   for (const item of solution.external_dependencies ?? []) {
     const dependency = item.dependency;
     if (!dependency || !validPackageName(dependency.name) ||
       typeof dependency.range !== "string" || dependency.range.length === 0) continue;
+    if (internal.has(dependency.name)) {
+      if (satisfiesRange(internal.get(dependency.name), dependency.range) !== true) {
+        unresolved.set(dependency.name, {
+          package: dependency.name,
+          status: "selected_internal_version_conflict",
+          selected_version: internal.get(dependency.name),
+          constraints: [{ range: dependency.range, from: item.from }]
+        });
+      }
+      continue;
+    }
     addConstraint(constraints, dependency.name, dependency.range, item.from, dependency.kind);
   }
 
   const metadataCache = new Map();
   const selected = new Map();
-  const unresolved = new Map();
   const pending = new Set(constraints.keys());
 
   async function packument(name) {
@@ -121,6 +133,17 @@ export async function resolveExternalPackages(solution, options = {}) {
       ];
       for (const [child, range, kind] of childDependencies) {
         if (!validPackageName(child) || typeof range !== "string") continue;
+        if (internal.has(child)) {
+          if (satisfiesRange(internal.get(child), range) !== true) {
+            unresolved.set(child, {
+              package: child,
+              status: "selected_internal_version_conflict",
+              selected_version: internal.get(child),
+              constraints: [{ range, from: { package: name, version } }]
+            });
+          }
+          continue;
+        }
         const before = constraints.get(child)?.length ?? 0;
         addConstraint(constraints, child, range, { package: name, version }, kind);
         const after = constraints.get(child)?.length ?? 0;
