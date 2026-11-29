@@ -233,7 +233,7 @@ test("resolves TSX implementation imports when JSX is explicitly configured", as
 
 
 test("checks imports resolved from integrity-verified external artifacts", async () => {
-  const input = await fixture("export interface Thing { id: string }\\n");
+  const input = await fixture("export interface Thing { id: string }\n");
   const externalRoot = join(input.root, "artifacts", "_external", "external-package");
   const externalLink = join(input.root, "artifacts", "node_modules", "external-package");
   await mkdir(externalRoot, { recursive: true });
@@ -242,10 +242,10 @@ test("checks imports resolved from integrity-verified external artifacts", async
     version: "2.0.0",
     types: "./index.d.ts"
   }));
-  await writeFile(join(externalRoot, "index.d.ts"), "export interface External { value: string }\\n");
+  await writeFile(join(externalRoot, "index.d.ts"), "export interface External { value: string }\n");
   await symlink(externalRoot, externalLink, process.platform === "win32" ? "junction" : "dir");
   await writeFile(join(input.artifacts.packages[0].path, "index.d.ts"),
-    'import type { External } from "external-package";\\nexport declare const value: External;\\n');
+    'import type { External } from "external-package";\nexport declare const value: External;\n');
   input.artifacts.external_packages = [{
     package: "external-package",
     version: "2.0.0",
