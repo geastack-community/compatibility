@@ -130,3 +130,57 @@ test("rejects fixture path traversal", async (t) => {
     /canonical relative path/
   );
 });
+
+
+test("inherits only explicitly allowlisted runtime toolchain environment variables", async (t) => {
+  const { root, solution, artifacts } = await fixture(t);
+  const key = "COMPATIBILITY_TEST_TOOLCHAIN_ENV";
+  const unlistedKey = "COMPATIBILITY_TEST_UNLISTED_ENV";
+  const previous = process.env[key];
+  const previousUnlisted = process.env[unlistedKey];
+  process.env[key] = "toolchain-present";
+  process.env[unlistedKey] = "must-not-leak";
+  t.after(() => {
+    if (previous === undefined) delete process.env[key];
+    else process.env[key] = previous;
+    if (previousUnlisted === undefined) delete process.env[unlistedKey];
+    else process.env[unlistedKey] = previousUnlisted;
+  });
+
+  const result = await validateIntegration({
+    solution, artifacts, workspaceDir: join(root, "workspace"),
+    plan: {
+      schema_version: 1,
+      files: {},
+      typescript_projects: [],
+      runtime_commands: [{
+        executable: "node",
+        args: ["-e", "process.stdout.write(JSON.stringify([process.env.COMPATIBILITY_TEST_TOOLCHAIN_ENV, process.env.COMPATIBILITY_TEST_UNLISTED_ENV]))"],
+        inherit_env: [key]
+      }]
+    }
+  });
+
+  assert.equal(result.status, "integration_passed");
+  assert.deepEqual(JSON.parse(result.runtime_commands[0].stdout), ["toolchain-present", null]);
+  assert.deepEqual(result.runtime_commands[0].inherited_env_keys, [key]);
+});
+
+test("rejects invalid inherited runtime environment names", async (t) => {
+  const { root, solution, artifacts } = await fixture(t);
+  const result = await validateIntegration({
+    solution, artifacts, workspaceDir: join(root, "workspace"),
+    plan: {
+      schema_version: 1,
+      files: {},
+      typescript_projects: [],
+      runtime_commands: [{
+        executable: "node",
+        args: ["-e", "process.exit(0)"],
+        inherit_env: ["PATH;node -e unsafe"]
+      }]
+    }
+  });
+  assert.equal(result.runtime_commands[0].status, "failed");
+  assert.match(result.runtime_commands[0].message, /inherit_env/);
+});
