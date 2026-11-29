@@ -46,7 +46,16 @@ export async function resolveExternalPackages(solution, options = {}) {
   for (const item of solution.external_dependencies ?? []) {
     const dependency = item.dependency;
     if (!dependency || !validPackageName(dependency.name) ||
-      typeof dependency.range !== "string" || dependency.range.length === 0) continue;
+      typeof dependency.range !== "string" || dependency.range.length === 0) {
+      const name = typeof dependency?.name === "string" ? dependency.name : "<unknown>";
+      unresolved.set(name, {
+        package: name,
+        status: "unsupported_dependency_specifier",
+        from: item.from ?? null,
+        dependency: dependency ?? null
+      });
+      continue;
+    }
     if (internal.has(dependency.name)) {
       if (satisfiesRange(internal.get(dependency.name), dependency.range) !== true) {
         unresolved.set(dependency.name, {
