@@ -1,7 +1,7 @@
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
-import { cp, mkdir, realpath, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const execFile = promisify(execFileCallback);
@@ -68,6 +68,10 @@ async function copyPackage(item, nodeModulesRoot, artifactRoot, label) {
   }
   const info = await stat(physicalSource);
   if (!info.isDirectory()) throw new Error(`${label} artifact is not a directory: ${item.package}`);
+  const manifest = JSON.parse(await readFile(join(physicalSource, "package.json"), "utf8"));
+  if (manifest.name !== item.package || manifest.version !== item.version) {
+    throw new Error(`${label} artifact manifest identity mismatch for ${item.package}@${item.version}`);
+  }
   const destination = join(nodeModulesRoot, ...segments);
   await mkdir(dirname(destination), { recursive: true });
   await cp(physicalSource, destination, { recursive: true, errorOnExist: true, force: false });
@@ -126,6 +130,9 @@ async function runTypeScriptProject(ts, workspace, projectPath) {
     return { project: projectPath, status: "failed", diagnostics: [formatDiagnostic(ts, config.error)] };
   }
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, dirname(configPath), {}, configPath);
+  if (parsed.fileNames.length === 0 && parsed.errors.length === 0) {
+    return { project: projectPath, status: "not_run", diagnostics: [], reason: "TypeScript project has no source files" };
+  }
   const program = ts.createProgram({
     rootNames: parsed.fileNames,
     options: parsed.options,
