@@ -71,7 +71,7 @@ async function runCommand(command, packageRoot, targetName, index) {
   if (!info?.isDirectory()) {
     return {
       index, executable: command.executable, args: command.args,
-      cwd: relative(packageRoot, cwd).split(sep).join("/"),
+      cwd: (relative(packageRoot, cwd) || ".").split(sep).join("/"),
       status: "not_run", exit_code: null,
       message: "Build command working directory does not exist"
     };
@@ -90,7 +90,7 @@ async function runCommand(command, packageRoot, targetName, index) {
     index,
     executable: command.executable,
     args: command.args,
-    cwd: relative(packageRoot, cwd).split(sep).join("/"),
+    cwd: (relative(packageRoot, cwd) || ".").split(sep).join("/"),
     timeout_ms: timeout
   };
   try {
