@@ -11,7 +11,7 @@ import {
   validateArchiveEntries,
   verifyTarballIntegrity
 } from "../src/api-analysis/artifacts.js";
-import { resolveExternalPackages } from "../src/api-analysis/external.js";
+import { acquireExternalArtifacts, resolveExternalPackages } from "../src/api-analysis/external.js";
 
 const execFile = promisify(execFileCallback);
 
@@ -180,4 +180,61 @@ test("keeps conflicting external npm ranges explicitly unresolved", async () => 
   });
   assert.equal(result.packages.length, 0);
   assert.equal(result.unresolved[0].status, "no_matching_verified_version");
+});
+
+
+test("downloads and verifies external npm artifacts into a separate artifact tree", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-external-artifact-"));
+  try {
+    const packageRoot = join(root, "package");
+    const archive = join(root, "external.tgz");
+    const outputRoot = join(root, "artifacts");
+    await mkdir(packageRoot);
+    await writeFile(join(packageRoot, "package.json"), JSON.stringify({
+      name: "external-package",
+      version: "1.2.0",
+      types: "./index.d.ts"
+    }));
+    await writeFile(join(packageRoot, "index.d.ts"), "export interface External { id: string }\n");
+    await execFile("tar", ["-czf", archive, "-C", root, "package"]);
+    const bytes = await readFile(archive);
+    const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
+    const tarball = "https://registry.npmjs.org/external-package/-/external-package-1.2.0.tgz";
+    const solution = {
+      external_dependencies: [{
+        from: { package: "@geastack/compiler", version: "1.0.69" },
+        dependency: { name: "external-package", range: "^1.0.0", kind: "runtime" }
+      }]
+    };
+    const result = await acquireExternalArtifacts(solution, {
+      outputDir: outputRoot,
+      fetchImpl: async (url) => {
+        if (String(url).includes("/-/")) {
+          return {
+            ok: true,
+            status: 200,
+            url: tarball,
+            arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            versions: {
+              "1.2.0": { dist: { tarball, integrity } }
+            }
+          })
+        };
+      }
+    });
+    assert.equal(result.unresolved.length, 0);
+    assert.equal(result.packages[0].version, "1.2.0");
+    assert.equal(result.packages[0].verified_integrity.algorithm, "sha512");
+    assert.equal(
+      await realpath(join(outputRoot, "node_modules", "external-package")),
+      await realpath(join(outputRoot, "_external", "external-package"))
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
