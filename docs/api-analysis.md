@@ -185,7 +185,25 @@ npm run acquire-artifacts -- \
   --manifest-output data/artifacts/latest-engine.json
 ~~~
 
-Create config/api-analysis.json with an explicit consumer plan. A project can point at a package-local tsconfig:
+The repository now includes an initial plan at `config/api-analysis.json`. It checks the published declaration entrypoints for:
+
+- `@geastack/engine` — `components/index.d.ts`
+- `@geastack/geatsc-plugin-gea` — `dist/index.d.ts`
+- `@geastack/compiler` — `dist/compiler.d.ts`
+
+This is deliberately a declaration-surface smoke check, not a claim that every implementation source file or consumer integration has been checked. External modules that are not among the selected artifacts remain unverified and can make the result `partial`.
+
+To run the initial plan against a solver result:
+
+~~~sh
+npm run analyze-api -- \
+  --solution data/solutions/latest-engine.json \
+  --artifacts data/artifacts/latest-engine.json \
+  --plan config/api-analysis.json \
+  --output data/api-analysis/latest-engine.json
+~~~
+
+A project can also point at a package-local tsconfig:
 
 ~~~json
 {
