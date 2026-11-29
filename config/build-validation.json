@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "description": "Explicit local build-validation plan. Targets remain not_run until a reproducible command and exact build context are recorded; the validator never guesses or runs package lifecycle scripts.",
+  "targets": [
+    {
+      "package": "@geastack/compiler",
+      "commands": [],
+      "reason": "A reproducible build command and source/build context have not yet been established for this published artifact."
+    },
+    {
+      "package": "@geastack/core",
+      "commands": [],
+      "reason": "A reproducible C/C++ build command, target triple, and toolchain configuration have not yet been established."
+    },
+    {
+      "package": "@geastack/engine",
+      "commands": [],
+      "reason": "A reproducible TypeScript/C++ build command and source/build context have not yet been established."
+    },
+    {
+      "package": "@geastack/geatsc-plugin-gea",
+      "commands": [],
+      "reason": "A reproducible plugin build command and source/build context have not yet been established."
+    },
+    {
+      "package": "@geastack/node-compat",
+      "commands": [],
+      "reason": "A reproducible build command and source/build context have not yet been established."
+    }
+  ]
+}
