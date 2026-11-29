@@ -45,9 +45,17 @@ function validateRelativePath(path, label) {
   return path;
 }
 
-function safeEnvironment(overrides = {}) {
+function safeEnvironment(overrides = {}, inheritedKeys = []) {
   const env = {};
-  for (const key of ["PATH", "SystemRoot", "WINDIR", "TEMP", "TMP", "TMPDIR"]) {
+  for (const key of ["PATH", "SystemRoot", "WINDIR", "TEMP", "TMP", "TMPDIR", "HOME"]) {
+    if (typeof process.env[key] === "string") env[key] = process.env[key];
+  }
+  if (!Array.isArray(inheritedKeys) || inheritedKeys.some((key) =>
+    typeof key !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
+  )) {
+    throw new TypeError("Integration command inherit_env must be an array of valid environment variable names");
+  }
+  for (const key of inheritedKeys) {
     if (typeof process.env[key] === "string") env[key] = process.env[key];
   }
   for (const [key, value] of Object.entries(overrides)) {
@@ -196,11 +204,12 @@ async function runRuntimeCommand(command, workspace, index) {
   const record = {
     index, executable: command.executable, args: command.args,
     cwd: (relative(workspace, cwd) || ".").split(sep).join("/"),
-    timeout_ms: timeout
+    timeout_ms: timeout,
+    inherited_env_keys: command.inherit_env ?? []
   };
   try {
     const result = await execFile(executable, command.args, {
-      cwd, env: safeEnvironment(command.env), timeout,
+      cwd, env: safeEnvironment(command.env, command.inherit_env), timeout,
       maxBuffer: MAX_BUFFER_BYTES, windowsHide: true, shell: false, encoding: "utf8"
     });
     return { ...record, status: "passed", exit_code: 0, stdout: result.stdout, stderr: result.stderr };
