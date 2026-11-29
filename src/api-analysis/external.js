@@ -1,4 +1,10 @@
 import { satisfiesRange, sortVersions } from "../semver.js";
+import { execFile as execFileCallback } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { validateArchiveEntries, verifyTarballIntegrity } from "./artifacts.js";
+const execFile = promisify(execFileCallback);
 
 const REGISTRY = "https://registry.npmjs.org/";
 
@@ -139,4 +145,85 @@ export async function resolveExternalPackages(solution, options = {}) {
     packages: [...selected.values()].sort((a, b) => compareText(a.package, b.package)),
     unresolved: [...unresolved.values()].sort((a, b) => compareText(a.package, b.package))
   };
+}
+
+export async function acquireExternalArtifacts(solution, options = {}) {
+  const outputRoot = resolve(options.outputDir);
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const resolved = await resolveExternalPackages(solution, { fetchImpl });
+  const acquired = [];
+  const failures = [...resolved.unresolved];
+  for (const selected of resolved.packages) {
+    const segments = packageSegments(selected.package);
+    const url = new URL(selected.dist.tarball);
+    if (url.protocol !== "https:" || url.hostname !== "registry.npmjs.org" || url.username || url.password) {
+      failures.push({ package: selected.package, status: "registry_url_rejected" });
+      continue;
+    }
+    const response = await fetchImpl(url, { redirect: "follow" });
+    if (!response.ok) {
+      failures.push({ package: selected.package, status: "download_failed", message: "HTTP " + response.status });
+      continue;
+    }
+    const finalUrl = new URL(response.url || url);
+    if (finalUrl.protocol !== "https:" || finalUrl.hostname !== "registry.npmjs.org") {
+      failures.push({ package: selected.package, status: "redirect_rejected" });
+      continue;
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    let verified;
+    try {
+      verified = verifyTarballIntegrity(bytes, selected.dist.integrity);
+    } catch (error) {
+      failures.push({ package: selected.package, status: "integrity_failed", message: error.message });
+      continue;
+    }
+    const target = join(outputRoot, "_external", ...segments);
+    const stagingRoot = join(outputRoot, ".external-acquire");
+    await mkdir(stagingRoot, { recursive: true });
+    const staging = await mkdtemp(join(stagingRoot, "package-"));
+    try {
+      const archive = join(staging, "package.tgz");
+      const extracted = join(staging, "package");
+      await mkdir(extracted);
+      await writeFile(archive, bytes, { flag: "wx" });
+      const listed = await execFile("tar", ["-tzf", archive], { maxBuffer: 16777216 });
+      validateArchiveEntries(listed.stdout);
+      const verbose = await execFile("tar", ["-tvzf", archive], { maxBuffer: 16777216 });
+      for (const line of verbose.stdout.split(/\r?\n/).filter(Boolean)) {
+        if (line[0] !== "-" && line[0] !== "d") throw new Error("Unsupported link or special file in npm tarball: " + line);
+      }
+      await execFile("tar", ["-xzf", archive, "-C", extracted, "--strip-components=1", "--no-same-owner", "--no-same-permissions"], { maxBuffer: 16777216 });
+      const manifest = JSON.parse(await readFile(join(extracted, "package.json"), "utf8"));
+      if (manifest.name !== selected.package || manifest.version !== selected.version) {
+        throw new Error("Tarball manifest identity mismatch for " + selected.package + "@" + selected.version);
+      }
+      await mkdir(join(target, ".."), { recursive: true });
+      await rm(target, { recursive: true, force: true });
+      await rename(extracted, target);
+      const link = join(outputRoot, "node_modules", ...segments);
+      await mkdir(join(link, ".."), { recursive: true });
+      await rm(link, { recursive: true, force: true });
+      await symlink(target, link, process.platform === "win32" ? "junction" : "dir");
+      acquired.push({
+        package: selected.package, version: selected.version, path: target,
+        integrity: selected.dist.integrity, verified_integrity: verified,
+        tarball_url: url.href, manifest_name: manifest.name,
+        manifest_version: manifest.version, dependency_kind: "external"
+      });
+    } catch (error) {
+      failures.push({ package: selected.package, status: "extraction_failed", message: error.message });
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
+  }
+  return {
+    packages: acquired,
+    unresolved: failures.sort((a, b) => compareText(a.package, b.package))
+  };
+}
+
+function packageSegments(name) {
+  if (!validPackageName(name)) throw new TypeError("Invalid npm package name: " + name);
+  return name.split("/");
 }
