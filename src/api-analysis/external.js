@@ -83,9 +83,12 @@ export async function resolveExternalPackages(solution, options = {}) {
     try {
       const metadata = await packument(name);
       const versions = Object.keys(metadata.versions ?? {});
-      const candidates = sortVersions(versions).reverse().filter((version) =>
-        required.every((item) => satisfiesRange(version, item.range) === true)
-      );
+      const candidates = sortVersions(versions).reverse().filter((version) => {
+        const candidate = metadata.versions[version];
+        return required.every((item) => satisfiesRange(version, item.range) === true) &&
+          typeof candidate?.dist?.tarball === "string" &&
+          typeof candidate?.dist?.integrity === "string";
+      });
       const version = candidates[0];
       const manifest = version ? metadata.versions[version] : null;
       if (!version || !manifest?.dist?.tarball || !manifest?.dist?.integrity) {
