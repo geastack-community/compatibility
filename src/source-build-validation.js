@@ -141,6 +141,23 @@ export async function validateSourceBuilds({ solution, snapshot, plan, workspace
     throw new TypeError("A new source validation workspace path is required");
   }
 
+  const seenTargets = new Set();
+  for (const target of plan.targets) {
+    if (!target || typeof target.package !== "string" || !Array.isArray(target.commands)) {
+      throw new TypeError("Each source validation target requires package and commands");
+    }
+    if (seenTargets.has(target.package)) throw new Error(`Duplicate source validation target: ${target.package}`);
+    seenTargets.add(target.package);
+    if (target.source?.package_directory !== undefined) {
+      safeRelativePath(target.source.package_directory, "package_directory");
+    }
+    if (target.source?.repository !== undefined &&
+        (!/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(target.source.repository) || target.source.repository.includes(".."))) {
+      throw new TypeError(`Invalid source repository for ${target.package}`);
+    }
+    for (const command of target.commands) validateCommand(command, target.package);
+  }
+
   const solutionSha256 = createHash("sha256").update(JSON.stringify(solution)).digest("hex");
   const workspace = resolve(workspaceDir);
   const workspaceInfo = await stat(workspace).catch(() => null);
@@ -169,6 +186,15 @@ export async function validateSourceBuilds({ solution, snapshot, plan, workspace
         package: target.package, version, status: "not_run",
         reason: "Exact npm gitHead-to-tag commit match is missing; source checkout was not attempted",
         source_commit: commit ?? null, commands: []
+      });
+      continue;
+    }
+    if (target.commands.length === 0) {
+      targets.push({
+        package: target.package, version, source_commit: commit,
+        status: "not_run",
+        reason: "No source build/check commands are configured for this package",
+        commands: []
       });
       continue;
     }
