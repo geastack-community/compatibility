@@ -3,7 +3,7 @@ import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { validateArchiveEntries, verifyTarballIntegrity } from "./artifacts.js";
+import { validateArchiveEntries, verifyTarballIntegrity } from "./artifact-security.js";
 const execFile = promisify(execFileCallback);
 
 const REGISTRY = "https://registry.npmjs.org/";
