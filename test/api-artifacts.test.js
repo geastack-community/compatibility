@@ -11,6 +11,7 @@ import {
   validateArchiveEntries,
   verifyTarballIntegrity
 } from "../src/api-analysis/artifacts.js";
+import { resolveExternalPackages } from "../src/api-analysis/external.js";
 
 const execFile = promisify(execFileCallback);
 
@@ -119,4 +120,64 @@ test("downloads, verifies, extracts, and links an exact npm package artifact", a
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+
+test("resolves exact external npm versions and their required transitive dependencies", async () => {
+  const packuments = {
+    "external-package": {
+      versions: {
+        "1.0.0": { dist: { tarball: "https://registry.npmjs.org/external-package/-/external-package-1.0.0.tgz", integrity: "sha512-YWJj" } },
+        "1.4.0": {
+          dependencies: { "transitive-package": "^2.0.0" },
+          dist: { tarball: "https://registry.npmjs.org/external-package/-/external-package-1.4.0.tgz", integrity: "sha512-YWJj" }
+        }
+      }
+    },
+    "transitive-package": {
+      versions: {
+        "2.0.0": { dist: { tarball: "https://registry.npmjs.org/transitive-package/-/transitive-package-2.0.0.tgz", integrity: "sha512-YWJj" } },
+        "2.5.0": { dist: { tarball: "https://registry.npmjs.org/transitive-package/-/transitive-package-2.5.0.tgz", integrity: "sha512-YWJj" } }
+      }
+    }
+  };
+  const solution = {
+    external_dependencies: [{
+      from: { package: "@geastack/compiler", version: "1.0.69" },
+      dependency: { name: "external-package", range: "^1.2.0", kind: "runtime" }
+    }]
+  };
+  const result = await resolveExternalPackages(solution, {
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.deepEqual(result.packages.map((item) => [item.package, item.version]), [
+    ["external-package", "1.4.0"],
+    ["transitive-package", "2.5.0"]
+  ]);
+  assert.deepEqual(result.unresolved, []);
+});
+
+test("keeps conflicting external npm ranges explicitly unresolved", async () => {
+  const solution = {
+    external_dependencies: [
+      { from: { package: "a", version: "1.0.0" }, dependency: { name: "external-package", range: "^1.0.0", kind: "runtime" } },
+      { from: { package: "b", version: "1.0.0" }, dependency: { name: "external-package", range: "^2.0.0", kind: "runtime" } }
+    ]
+  };
+  const result = await resolveExternalPackages(solution, {
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        versions: {
+          "1.5.0": { dist: { tarball: "https://registry.npmjs.org/external-package/-/external-package-1.5.0.tgz", integrity: "sha512-YWJj" } },
+          "2.5.0": { dist: { tarball: "https://registry.npmjs.org/external-package/-/external-package-2.5.0.tgz", integrity: "sha512-YWJj" } }
+        }
+      })
+    })
+  });
+  assert.equal(result.packages.length, 0);
+  assert.equal(result.unresolved[0].status, "no_matching_verified_version");
 });
