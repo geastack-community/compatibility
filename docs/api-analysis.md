@@ -187,6 +187,8 @@ npm run acquire-artifacts -- \
   --manifest-output data/artifacts/latest-engine.json
 ~~~
 
+The repository test command is intentionally scoped to `test/*.test.js`; downloaded package artifacts under `data/artifacts/` are inputs, not test-discovery roots. The engine TypeScript project also sets `jsx: "preserve"` because its declaration entrypoint resolves component imports to published `.tsx` implementation files. This enables TypeScript to inspect those imports without selecting a JSX runtime transform.
+
 The repository includes an initial plan at `config/api-analysis.json`. It checks the published declaration entrypoints for:
 
 - `@geastack/engine` — `components/index.d.ts` (bundler resolution; ES2022 standard library only, because the selected Gea runtime declarations provide their own platform globals)
