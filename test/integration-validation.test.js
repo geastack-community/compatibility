@@ -41,6 +41,7 @@ test("builds a consumer TypeScript project and imports exact npm artifacts", asy
     plan: {
       schema_version: 1,
       files: {
+        "package.json": JSON.stringify({ private: true, type: "module" }),
         "tsconfig.json": JSON.stringify({
           compilerOptions: {
             target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext",
@@ -95,5 +96,37 @@ test("rejects a selected package artifact path outside the artifact root", async
       plan: { schema_version: 1, files: {}, typescript_projects: [], runtime_commands: [] }
     }),
     /escapes the artifact root/
+  );
+});
+
+test("rejects fixture files that could overwrite acquired package artifacts", async (t) => {
+  const { root, solution, artifacts } = await fixture(t);
+  await assert.rejects(
+    validateIntegration({
+      solution, artifacts, workspaceDir: join(root, "workspace"),
+      plan: {
+        schema_version: 1,
+        files: { "node_modules/example-package/index.js": "export {};" },
+        typescript_projects: [],
+        runtime_commands: []
+      }
+    }),
+    /must not overwrite acquired node_modules/
+  );
+});
+
+test("rejects fixture path traversal", async (t) => {
+  const { root, solution, artifacts } = await fixture(t);
+  await assert.rejects(
+    validateIntegration({
+      solution, artifacts, workspaceDir: join(root, "workspace"),
+      plan: {
+        schema_version: 1,
+        files: { "../outside.txt": "unsafe" },
+        typescript_projects: [],
+        runtime_commands: []
+      }
+    }),
+    /canonical relative path/
   );
 });
