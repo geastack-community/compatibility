@@ -13,7 +13,8 @@
     "acquire-artifacts": "node src/cli.js acquire-artifacts",
     "analyze-api": "node src/cli.js analyze-api",
     "validate-builds": "node src/cli.js validate-builds",
-    "validate-integration": "node src/cli.js validate-integration"
+    "validate-integration": "node src/cli.js validate-integration",
+    "validate-source-builds": "node src/cli.js validate-source-builds"
   },
   "devDependencies": {
     "typescript": "^5.9.3"
