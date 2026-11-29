@@ -20,7 +20,7 @@ test("collects tags, release metadata, npm versions and source manifest", async 
       return response({ default_branch: "main" });
     }
     if (url.includes("/tags?")) {
-      return response([{ name: "v1.0.0", commit: { sha: "abc123" } }]);
+      return response([{ name: "v1.0.0", commit: { sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }]);
     }
     if (url.includes("/releases?")) {
       return response([{
@@ -45,7 +45,7 @@ test("collects tags, release metadata, npm versions and source manifest", async 
         time: { "1.0.0": "2026-01-01T00:00:00Z" },
         versions: {
           "1.0.0": {
-            gitHead: "ABC123",
+            gitHead: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
             dependencies: { peer: "^2.0.0" },
             peerDependencies: { host: "^1.0.0" },
             dist: {
@@ -79,7 +79,7 @@ test("collects tags, release metadata, npm versions and source manifest", async 
   });
 
   assert.equal(snapshot.sources.length, 1);
-  assert.equal(snapshot.sources[0].tags[0].commit_sha, "abc123");
+  assert.equal(snapshot.sources[0].tags[0].commit_sha, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
   assert.equal(snapshot.sources[0].tags[0].release.name, "1.0.0");
   assert.equal(snapshot.sources[0].repository_release_count, 2);
   assert.deepEqual(snapshot.sources[0].unmatched_releases.map((release) => release.tag_name), ["release-without-tag"]);
@@ -87,9 +87,9 @@ test("collects tags, release metadata, npm versions and source manifest", async 
   assert.deepEqual(snapshot.sources[0].npm.versions[0].source_match, {
     package_tag_match: { status: "matched", tag: "v1.0.0" },
     manifest_version_match: { status: "matched", tag: "v1.0.0" },
-    git_head_match: { status: "matched", tag: "v1.0.0", commit_sha: "abc123" }
+    git_head_match: { status: "matched", tag: "v1.0.0", commit_sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
   });
-  assert.equal(snapshot.sources[0].npm.versions[0].git_head, "abc123");
+  assert.equal(snapshot.sources[0].npm.versions[0].git_head, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
   assert.equal(snapshot.sources[0].npm.versions[0].dist.integrity, "sha512-example");
   assert.deepEqual(snapshot.sources[0].npm.versions[0].peer_dependencies, { host: "^1.0.0" });
   assert.equal(snapshot.sources[0].source_manifest.version, "1.0.0");
