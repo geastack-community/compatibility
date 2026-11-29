@@ -1,7 +1,7 @@
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve, relative, sep, isAbsolute } from "node:path";
-import { stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
 const execFile = promisify(execFileCallback);
@@ -50,12 +50,21 @@ function validateCommand(command, targetName) {
 
 async function runCommand(command, packageRoot, targetName, index) {
   const { timeout } = validateCommand(command, targetName);
-  const cwd = resolve(packageRoot, command.cwd ?? ".");
-  if (!isWithin(packageRoot, cwd)) {
+  const physicalRoot = await realpath(packageRoot).catch(() => resolve(packageRoot));
+  const requestedCwd = resolve(physicalRoot, command.cwd ?? ".");
+  if (!isWithin(physicalRoot, requestedCwd)) {
     return {
       index, executable: command.executable, args: command.args,
       status: "rejected", exit_code: null,
       message: "Build command working directory escapes the package artifact"
+    };
+  }
+  const cwd = await realpath(requestedCwd).catch(() => requestedCwd);
+  if (!isWithin(physicalRoot, cwd)) {
+    return {
+      index, executable: command.executable, args: command.args,
+      status: "rejected", exit_code: null,
+      message: "Build command working directory resolves outside the package artifact"
     };
   }
   const info = await stat(cwd).catch(() => null);
