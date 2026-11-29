@@ -3,6 +3,7 @@ import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
+import { acquireExternalArtifacts } from "./external.js";
 
 const execFile = promisify(execFileCallback);
 const REGISTRY_HOST = "registry.npmjs.org";
@@ -176,11 +177,18 @@ export async function acquireSelectedArtifacts(solution, options = {}) {
     await symlink(item.path, link, process.platform === "win32" ? "junction" : "dir");
   }
 
+  const external = await acquireExternalArtifacts(solution, {
+    outputDir: outputRoot,
+    fetchImpl
+  });
+
   return {
     schema_version: 1,
     status: "artifacts_acquired",
     solution_sha256: createHash("sha256").update(JSON.stringify(solution)).digest("hex"),
     output_root: outputRoot,
-    packages
+    packages,
+    external_packages: external.packages,
+    external_unresolved: external.unresolved
   };
 }
