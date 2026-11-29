@@ -191,6 +191,11 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
         : [])
     ]
   })).sort((a, b) => compareText(a.package, b.package));
+  const externalRoots = (artifacts.external_packages ?? []).map((item) => ({
+    package: item.package,
+    version: item.version,
+    paths: [resolve(item.path)]
+  })).sort((a, b) => compareText(a.package, b.package));
 
   const missingSelectedArtifacts = solution.selected.filter((item) =>
     artifactByName.get(item.package)?.version !== item.version
@@ -208,7 +213,7 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
   const projects = [];
   const references = [];
   const externalModules = new Set();
-  let incomplete = missingSelectedArtifacts.length > 0;
+  let incomplete = missingSelectedArtifacts.length > 0 || (artifacts.external_unresolved ?? []).length > 0;
 
   for (const consumer of [...plan.consumers].sort((a, b) =>
     compareText(a?.package ?? "", b?.package ?? "")
@@ -323,7 +328,8 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
           const selectedInternal = selectedProviderName !== null;
           const unresolvedExternal = !resolvedFile && !selectedInternal &&
             !moduleSpecifier.startsWith(".") && !moduleSpecifier.startsWith("/");
-          const resolvedExternal = resolvedFile && !consumerLocal && !providerPackage && !selectedInternal;
+          const verifiedExternal = resolvedFile && externalRoots.some((item) => item.paths.some((root) => isWithin(root, resolvedFile)));
+          const resolvedExternal = resolvedFile && !consumerLocal && !providerPackage && !verifiedExternal && !selectedInternal;
           const escapedInternal = resolvedFile && selectedInternal && !providerPackage &&
             (selectedProviderName !== consumer.package || !consumerLocal);
           const escapedRelative = resolvedFile && !consumerLocal && !providerPackage &&
@@ -372,7 +378,8 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
             provider_package: providerPackage,
             resolved_file: resolvedFile,
             resolution_status: !resolvedFile ? "not_resolved" :
-              providerPackage || consumerLocal ? "resolved" : "external_not_verified"
+              providerPackage || consumerLocal ? "resolved" :
+              verifiedExternal ? "external_verified" : "external_not_verified"
           });
         }
       }
@@ -428,6 +435,13 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
       integrity: item.integrity,
       verified_integrity: item.verified_integrity
     })),
+    external_artifacts: (artifacts.external_packages ?? []).map((item) => ({
+      package: item.package,
+      version: item.version,
+      integrity: item.integrity,
+      verified_integrity: item.verified_integrity
+    })),
+    external_artifacts_unresolved: artifacts.external_unresolved ?? [],
     projects,
     references,
     external_modules_not_analyzed: [...externalModules].sort(compareText),
