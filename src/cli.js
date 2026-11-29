@@ -177,7 +177,7 @@ async function validateIntegrationArtifacts() {
   for (const project of result.typescript_projects ?? []) {
     console.log(`${project.status} TypeScript ${project.project}`);
     for (const diagnostic of project.diagnostics ?? []) {
-      console.log(`  ${diagnostic.severity} ${diagnostic.code}: ${diagnostic.message}`);
+      console.log(`  ${diagnostic.severity} ${diagnostic.code}: ${diagnostic.file ?? project.project}${diagnostic.line ? `:${diagnostic.line}:${diagnostic.column}` : ""}: ${diagnostic.message}`);
     }
   }
   for (const command of result.runtime_commands ?? []) {
