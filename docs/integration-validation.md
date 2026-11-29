@@ -24,7 +24,7 @@ All selected internal artifacts and all verified external artifacts are copied i
 ## Initial GeaStack integration fixture
 
 The initial fixture checks:
-- public type imports across `@geastack/core`, `@geastack/engine`, `@geastack/compiler`, and `@geastack/geatsc-plugin-gea`;
+- public type imports for `@geastack/core`, `@geastack/engine`, `@geastack/compiler`, and `@geastack/geatsc-plugin-gea` in four independent TypeScript projects. Each project uses strict checking with `skipLibCheck: false`, so declaration errors are not suppressed. Package-local ambient globals are isolated rather than merged into one synthetic project;
 - runtime module loading for `@geastack/compiler`, the Gea plugin factory, and `@geastack/node-compat`.
 
 Core and engine native C++ sources are not compiled or linked by this fixture. Their published TypeScript declaration surfaces are checked, while native target integration remains a later, target-specific stage. The runtime smoke check does not prove that a complete Gea app can render or that a native binary works.
