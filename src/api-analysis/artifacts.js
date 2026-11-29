@@ -1,9 +1,11 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { acquireExternalArtifacts } from "./external.js";
+import { validateArchiveEntries, verifyTarballIntegrity } from "./artifact-security.js";
+export { validateArchiveEntries, verifyTarballIntegrity } from "./artifact-security.js";
 
 const execFile = promisify(execFileCallback);
 const REGISTRY_HOST = "registry.npmjs.org";
@@ -17,62 +19,6 @@ function packageSegments(name) {
     throw new TypeError(`Invalid npm package path: ${name}`);
   }
   return segments;
-}
-
-function strongestIntegrity(integrity) {
-  if (typeof integrity !== "string" || integrity.trim() === "") {
-    throw new Error("Selected package has no npm dist.integrity; refusing an unverifiable download");
-  }
-  const tokens = integrity.trim().split(/\s+/);
-  const supported = [];
-  for (const entry of tokens) {
-    const algorithm = /^(sha512|sha384|sha256)-/.exec(entry)?.[1];
-    if (!algorithm) continue;
-    const match = /^(sha512|sha384|sha256)-([A-Za-z0-9+/]+={0,2})(?:\?.*)?$/.exec(entry);
-    if (!match) throw new Error(`Malformed ${algorithm} token in npm dist.integrity`);
-    const digest = match[2];
-    const decoded = Buffer.from(digest, "base64");
-    const expectedLength = { sha512: 64, sha384: 48, sha256: 32 }[match[1]];
-    // Buffer's base64 decoder is permissive. Require a canonical encoding and
-    // the algorithm's fixed digest length before accepting SRI metadata.
-    if (decoded.length !== expectedLength ||
-      decoded.toString("base64").replace(/=+$/, "") !== digest.replace(/=+$/, "")) {
-      throw new Error(`Malformed ${algorithm} digest length or base64 in npm dist.integrity`);
-    }
-    supported.push({ algorithm: match[1], digest });
-  }
-  const strength = { sha512: 3, sha384: 2, sha256: 1 };
-  supported.sort((a, b) => strength[b.algorithm] - strength[a.algorithm]);
-  if (supported.length === 0) {
-    throw new Error("npm dist.integrity contains no supported SHA-2 digest");
-  }
-  return supported[0];
-}
-
-export function verifyTarballIntegrity(bytes, integrity) {
-  const expected = strongestIntegrity(integrity);
-  const actual = createHash(expected.algorithm).update(bytes).digest();
-  const wanted = Buffer.from(expected.digest, "base64");
-  if (wanted.length !== actual.length || !timingSafeEqual(wanted, actual)) {
-    throw new Error(`Tarball integrity mismatch (${expected.algorithm})`);
-  }
-  return { algorithm: expected.algorithm, digest: expected.digest };
-}
-
-export function validateArchiveEntries(listing) {
-  const entries = listing.split(/\r?\n/).filter(Boolean);
-  if (entries.length === 0) throw new Error("npm tarball archive is empty");
-  for (const entry of entries) {
-    const normalized = entry.replaceAll("\\", "/");
-    if (normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized)) {
-      throw new Error(`Unsafe absolute path in npm tarball: ${entry}`);
-    }
-    const segments = normalized.split("/");
-    if (segments[0] !== "package" || segments.some((part) => part === "..")) {
-      throw new Error(`Unsafe path in npm tarball: ${entry}`);
-    }
-  }
-  return entries.length;
 }
 
 function validateTarballUrl(value) {
