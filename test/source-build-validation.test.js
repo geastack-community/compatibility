@@ -72,3 +72,13 @@ test("requires full commit SHAs for source checkout", async (t) => {
     assert.equal(result.targets[0].status, "not_run");
   });
 });
+
+test("reports matched source revision separately from an unattempted checkout", async (t) => {
+  const input = await fixture(t);
+  input.plan.targets[0].commands = [];
+  const result = await validateSourceBuilds(input);
+  assert.equal(result.targets[0].status, "not_run");
+  assert.equal(result.targets[0].source_revision_match, true);
+  assert.equal(result.targets[0].source_checkout, "not_attempted");
+  assert.equal(result.targets[0].source_manifest_verified, null);
+});
