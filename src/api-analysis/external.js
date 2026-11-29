@@ -155,12 +155,18 @@ export async function acquireExternalArtifacts(solution, options = {}) {
   const failures = [...resolved.unresolved];
   for (const selected of resolved.packages) {
     const segments = packageSegments(selected.package);
-    const url = new URL(selected.dist.tarball);
-    if (url.protocol !== "https:" || url.hostname !== "registry.npmjs.org" || url.username || url.password) {
-      failures.push({ package: selected.package, status: "registry_url_rejected" });
+    let url;
+    let response;
+    try {
+      url = new URL(selected.dist.tarball);
+      if (url.protocol !== "https:" || url.hostname !== "registry.npmjs.org" || url.username || url.password) {
+        throw new Error("Only HTTPS tarballs hosted by registry.npmjs.org are accepted");
+      }
+      response = await fetchImpl(url, { redirect: "follow" });
+    } catch (error) {
+      failures.push({ package: selected.package, status: "download_failed", message: error.message });
       continue;
     }
-    const response = await fetchImpl(url, { redirect: "follow" });
     if (!response.ok) {
       failures.push({ package: selected.package, status: "download_failed", message: "HTTP " + response.status });
       continue;
