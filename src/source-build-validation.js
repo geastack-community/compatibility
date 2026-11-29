@@ -1,6 +1,6 @@
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
-import { resolve, relative, sep, isAbsolute, join } from "node:path";
+import { resolve, relative, sep, isAbsolute, join, dirname } from "node:path";
 import { mkdir, readFile, realpath, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
@@ -145,7 +145,8 @@ export async function validateSourceBuilds({ solution, snapshot, plan, workspace
   const workspace = resolve(workspaceDir);
   const workspaceInfo = await stat(workspace).catch(() => null);
   if (workspaceInfo) throw new Error("Source validation workspace already exists; choose a fresh path");
-  await mkdir(workspace, { recursive: true });
+  await mkdir(dirname(workspace), { recursive: true });
+  await mkdir(workspace);
 
   const selected = new Map(solution.selected.map((item) => [item.package, item.version]));
   const sources = new Map(snapshot.sources.map((item) => [item.package, item]));
