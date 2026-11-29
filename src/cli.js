@@ -5,6 +5,7 @@ import { buildDependencyGraph } from "./dependency-graph.js";
 import { solveDependencyGraph } from "./solver.js";
 import { acquireSelectedArtifacts } from "./api-analysis/artifacts.js";
 import { analyzeTypeScriptProjects } from "./api-analysis/typescript.js";
+import { validateBuilds } from "./build-validation.js";
 
 function argument(name, fallback) {
   const index = process.argv.indexOf(name);
@@ -127,6 +128,31 @@ async function analyzeApi() {
   if (result.status === "failed") process.exitCode = 1;
 }
 
+async function validateBuild() {
+  const solutionPath = argument("--solution", "data/solutions/latest.json");
+  const artifactsPath = argument("--artifacts", "data/artifacts/latest.json");
+  const planPath = argument("--plan", "config/build-validation.json");
+  const outputPath = argument("--output", "data/build-validation/latest.json");
+  const [solution, artifacts, plan] = await Promise.all([
+    readJson(solutionPath, "solver solution"),
+    readJson(artifactsPath, "artifact manifest"),
+    readJson(planPath, "build validation plan")
+  ]);
+  const result = await validateBuilds({ solution, artifacts, plan });
+  await writeSnapshot(result, outputPath);
+  console.log(`Build validation status: ${result.status}`);
+  console.log(`Targets: ${result.summary.total}; passed: ${result.summary.passed}; failed: ${result.summary.failed}; not_run: ${result.summary.not_run}; partial: ${result.summary.partial}`);
+  console.log(`Report: ${outputPath}`);
+  for (const target of result.targets) {
+    console.log(`${target.status} ${target.package}: ${target.reason ?? ""}`);
+    for (const command of target.commands) {
+      console.log(`  ${command.status}: ${command.executable} ${command.args.join(" ")}`);
+      if (command.message) console.log(`    ${command.message}`);
+    }
+  }
+  if (result.status === "failed") process.exitCode = 1;
+}
+
 async function main() {
   const command = process.argv[2];
   if (command === "collect") return collect();
@@ -134,12 +160,14 @@ async function main() {
   if (command === "solve") return solve();
   if (command === "acquire-artifacts") return acquireArtifacts();
   if (command === "analyze-api") return analyzeApi();
+  if (command === "validate-builds") return validateBuild();
   console.error("Usage:");
   console.error("  npm run collect -- [--config config/sources.json] [--output data/snapshots/latest.json]");
   console.error("  npm run graph -- [--input data/snapshots/latest.json] [--output data/graphs/latest.json]");
   console.error("  npm run solve -- --roots <package[@range],...> [--input data/graphs/latest.json]");
   console.error("  npm run acquire-artifacts -- --solution <file> --output <directory>");
   console.error("  npm run analyze-api -- --solution <file> --artifacts <file> --plan <file> --output <file>");
+  console.error("  npm run validate-builds -- --solution <file> --artifacts <file> --plan <file> --output <file>");
   process.exitCode = 2;
 }
 
