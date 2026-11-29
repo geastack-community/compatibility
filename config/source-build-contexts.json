@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "description": "Source build context inventory for the initial five-package GeaStack integration set. Revisions are resolved from the collector's npm gitHead evidence for the exact selected package version; no source build commands are enabled until revision and build prerequisites are verified.",
+  "revision_policy": {
+    "preferred": "npm gitHead matched to a repository commit and verified against the package manifest at that commit",
+    "fallback": "unmatched or missing gitHead remains unresolved; a version/tag-name match alone is not accepted as an exact source revision",
+    "artifact_identity": "The npm tarball integrity remains the identity of the published artifact; gitHead is source-revision metadata, not a build attestation."
+  },
+  "targets": [
+    {
+      "package": "@geastack/compiler",
+      "repository": "geastack/compiler",
+      "package_directory": ".",
+      "build_kind": "typescript-package",
+      "source_build_command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "prerequisites": [
+        "exact gitHead revision",
+        "Node.js >=20.19",
+        "npm lockfile dependencies",
+        "TypeScript from the pinned lockfile"
+      ],
+      "caveats": [
+        "The build script runs lint/formatting before TypeScript compilation and may modify the checkout; run only in a clean disposable worktree."
+      ]
+    },
+    {
+      "package": "@geastack/core",
+      "repository": "geastack/core",
+      "package_directory": "packages/core",
+      "build_kind": "consumer-native-sources",
+      "source_build_command": null,
+      "prerequisites": [
+        "exact gitHead revision",
+        "GeaStack compiler/toolchain",
+        "consumer fixture and generated-source contract",
+        "target-specific C++ toolchain and system libraries"
+      ],
+      "caveats": [
+        "The package manifest has no build script; the published package contains C/C++ and TypeScript runtime sources. A package-local npm build command must not be invented."
+      ]
+    },
+    {
+      "package": "@geastack/engine",
+      "repository": "geastack/core",
+      "package_directory": "packages/engine",
+      "build_kind": "consumer-native-sources",
+      "source_build_command": null,
+      "prerequisites": [
+        "exact gitHead revision",
+        "matching @geastack/core source/artifact",
+        "GeaStack compiler/toolchain",
+        "target-specific C++ toolchain and system libraries"
+      ],
+      "caveats": [
+        "The package manifest has no build script; it ships native sources and TSX component sources. Its build evidence belongs to a consumer compile/link fixture."
+      ]
+    },
+    {
+      "package": "@geastack/geatsc-plugin-gea",
+      "repository": "geastack/core",
+      "package_directory": "packages/geatsc-plugin-gea",
+      "build_kind": "typescript-package",
+      "source_build_command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "prerequisites": [
+        "exact gitHead revision",
+        "Node.js >=20.19",
+        "npm lockfile dependencies",
+        "TypeScript from the pinned lockfile"
+      ],
+      "caveats": [
+        "The build invokes the prebuild architecture check and TypeScript declaration/JavaScript emit; dependencies must be installed from the source package lockfile."
+      ]
+    },
+    {
+      "package": "@geastack/node-compat",
+      "repository": "geastack/node-compat",
+      "package_directory": ".",
+      "build_kind": "consumer-build-driver",
+      "source_build_command": null,
+      "prerequisites": [
+        "exact gitHead revision",
+        "matching @geastack/compiler",
+        "a real GeaStack application entrypoint",
+        "C++ compiler/linker and platform dependencies"
+      ],
+      "caveats": [
+        "The package has no package build script. scripts/build.mjs builds a consumer application entrypoint; it is not a standalone package build."
+      ]
+    }
+  ]
+}
