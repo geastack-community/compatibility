@@ -99,7 +99,9 @@ async function acquireArtifacts() {
   const result = await acquireSelectedArtifacts(solution, { outputDir: outputPath });
   await writeSnapshot(result, manifestPath);
   console.log(`Artifact acquisition status: ${result.status}`);
-  console.log(`Verified packages: ${result.packages.length}`);
+  console.log(`Verified internal packages: ${result.packages.length}`);
+  console.log(`Verified external packages: ${result.external_packages?.length ?? 0}`);
+  console.log(`Unresolved external packages: ${result.external_unresolved?.length ?? 0}`);
   console.log(`Artifact root: ${result.output_root}`);
   console.log(`Artifact manifest: ${manifestPath}`);
 }
