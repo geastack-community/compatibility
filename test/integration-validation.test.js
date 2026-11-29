@@ -62,7 +62,7 @@ test("builds a consumer TypeScript project and imports exact npm artifacts", asy
   assert.equal(result.runtime_commands[0].status, "passed");
 });
 
-test("reports unresolved external artifacts as partial integration evidence", async (t) => {
+test("reports unresolved external artifacts as partial integration evidence even when no checks are configured", async (t) => {
   const { root, solution, artifacts } = await fixture(t);
   artifacts.external_unresolved = [{ package: "missing-peer", status: "not_found" }];
   const result = await validateIntegration({
