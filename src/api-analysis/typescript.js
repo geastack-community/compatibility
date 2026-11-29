@@ -194,7 +194,12 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
   const externalRoots = (artifacts.external_packages ?? []).map((item) => ({
     package: item.package,
     version: item.version,
-    paths: [resolve(item.path)]
+    paths: [
+      resolve(item.path),
+      ...(artifacts.output_root
+        ? [resolve(artifacts.output_root, "node_modules", ...item.package.split("/"))]
+        : [])
+    ]
   })).sort((a, b) => compareText(a.package, b.package));
 
   const missingSelectedArtifacts = solution.selected.filter((item) =>
