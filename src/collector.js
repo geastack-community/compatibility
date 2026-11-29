@@ -309,7 +309,7 @@ export async function collectSources({
   return {
     schema_version: 2,
     collected_at: collectedAt,
-    collector: { name: "geastack-community-compatibility", version: "0.2.2" },
+    collector: { name: "geastack-community-compatibility", version: "0.2.3" },
     sources: output
   };
 }
