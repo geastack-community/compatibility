@@ -193,9 +193,17 @@ export async function validateSourceBuilds({ solution, snapshot, plan, workspace
     }
     const packageRoot = resolve(targetRoot, packageDirectory);
     if (!isWithin(targetRoot, packageRoot)) throw new Error("Package directory escapes source checkout");
-    const manifestPath = join(packageRoot, "package.json");
+    const physicalPackageRoot = await realpath(packageRoot).catch(() => null);
+    if (!physicalPackageRoot || !isWithin(targetRoot, physicalPackageRoot)) {
+      throw new Error("Package directory resolves outside the source checkout");
+    }
+    const manifestPath = join(physicalPackageRoot, "package.json");
+    const physicalManifestPath = await realpath(manifestPath).catch(() => null);
+    if (!physicalManifestPath || !isWithin(targetRoot, physicalManifestPath)) {
+      throw new Error("Package manifest resolves outside the source checkout");
+    }
     let manifest;
-    try { manifest = JSON.parse(await readFile(manifestPath, "utf8")); }
+    try { manifest = JSON.parse(await readFile(physicalManifestPath, "utf8")); }
     catch { manifest = null; }
     if (!manifest || manifest.name !== target.package || manifest.version !== version) {
       targets.push({
