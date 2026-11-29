@@ -31,7 +31,7 @@ function packageSegments(name) {
 
 function validateRelativePath(path, label) {
   if (typeof path !== "string" || path.length === 0 || isAbsolute(path) ||
-    /^[A-Za-z]:/.test(path) || path.includes("\\\\") ||
+    /^[A-Za-z]:/.test(path) || path.includes("\\") ||
     path.split("/").includes("..")) {
     throw new TypeError(`${label} must be a canonical relative path without traversal`);
   }
