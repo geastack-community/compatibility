@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "description": "Exact gitHead source checkout checks. Commands are explicit, run only after the npm gitHead matches the package tag commit and source manifest identity is verified. npm dependencies are installed with lifecycle scripts disabled.",
+  "targets": [
+    {
+      "package": "@geastack/compiler",
+      "source": {
+        "repository": "geastack/compiler",
+        "package_directory": "."
+      },
+      "evidence_scope": "typescript-compile-only",
+      "commands": [
+        {
+          "executable": "npm",
+          "args": [
+            "ci",
+            "--ignore-scripts"
+          ],
+          "cwd": ".",
+          "timeout_ms": 600000
+        },
+        {
+          "executable": "node",
+          "args": [
+            "node_modules/typescript/bin/tsc",
+            "-p",
+            "tsconfig.json",
+            "--pretty",
+            "false"
+          ],
+          "cwd": ".",
+          "timeout_ms": 600000
+        }
+      ]
+    },
+    {
+      "package": "@geastack/geatsc-plugin-gea",
+      "source": {
+        "repository": "geastack/core",
+        "package_directory": "packages/geatsc-plugin-gea"
+      },
+      "evidence_scope": "architecture-check-and-typescript-compile-only",
+      "commands": [
+        {
+          "executable": "npm",
+          "args": [
+            "ci",
+            "--ignore-scripts"
+          ],
+          "cwd": "packages/geatsc-plugin-gea",
+          "timeout_ms": 600000
+        },
+        {
+          "executable": "node",
+          "args": [
+            "scripts/architecture/ratchet-gea-rendered-cpp-source.mjs"
+          ],
+          "cwd": "packages/geatsc-plugin-gea",
+          "timeout_ms": 120000
+        },
+        {
+          "executable": "node",
+          "args": [
+            "node_modules/typescript/bin/tsc",
+            "-p",
+            "tsconfig.json",
+            "--pretty",
+            "false"
+          ],
+          "cwd": "packages/geatsc-plugin-gea",
+          "timeout_ms": 600000
+        }
+      ]
+    },
+    {
+      "package": "@geastack/core",
+      "source": {
+        "repository": "geastack/core",
+        "package_directory": "packages/core"
+      },
+      "evidence_scope": "consumer-native-build-not-configured",
+      "commands": []
+    },
+    {
+      "package": "@geastack/engine",
+      "source": {
+        "repository": "geastack/core",
+        "package_directory": "packages/engine"
+      },
+      "evidence_scope": "consumer-native-build-not-configured",
+      "commands": []
+    },
+    {
+      "package": "@geastack/node-compat",
+      "source": {
+        "repository": "geastack/node-compat",
+        "package_directory": "."
+      },
+      "evidence_scope": "consumer-application-build-not-configured",
+      "commands": []
+    }
+  ]
+}
