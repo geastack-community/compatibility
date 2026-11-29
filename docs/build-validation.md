@@ -132,7 +132,7 @@ The separate `validate-source-builds` stage uses `config/source-build-validation
 4. the repository is resolved from the source context; and
 5. the package manifest at the checked-out commit declares the selected package name and version.
 
-For each eligible target the validator initializes a new repository directory, fetches the exact commit from the configured public GitHub repository, checks it out detached, and verifies `git rev-parse HEAD`. It never checks out a branch or modifies the user's existing source clone. The workspace must not already exist and is retained for inspection.
+For each target with explicit check commands, the validator initializes a new repository directory, fetches the exact commit from the collected repository mapping, checks it out detached, and verifies `git rev-parse HEAD`. It then verifies that the package directory and manifest remain inside the checkout and that the manifest name/version match the selected package. Targets without configured commands are recorded as `not_run` without cloning their source repository. It never checks out a branch or modifies the user's existing source clone. The workspace must not already exist and is retained for inspection.
 
 Commands are explicit executable/argv records. Their working directories must remain inside the source checkout. The initial plan runs `npm ci --ignore-scripts` followed by a TypeScript compile-only check for Compiler, and the architecture ratchet plus TypeScript compile-only check for Gea plugin. No package lifecycle scripts are run by npm installation. These checks are deliberately reported as source checks, not full package build evidence.
 
