@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Build validation is a separate evidence stage after constraint solving, artifact acquisition, and static API analysis. It executes explicitly configured compiler/build-tool commands against exact selected package artifacts and records their exit status and output.
+Source build validation is a separate evidence stage after constraint solving, artifact acquisition, static API analysis, and consumer integration validation. It executes explicitly configured compiler/build-tool commands against exact selected package artifacts and records their exit status and output.
 
 A successful static API check does not imply that a package can be built. Likewise, a successful build command proves only that the configured command completed for the recorded package and local toolchain context. It does not prove ABI compatibility, successful downstream linking, runtime correctness, or coverage of unconfigured targets.
 
