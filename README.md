@@ -46,7 +46,8 @@ The source inventory covers first-party publishable GeaStack packages across the
 - [Dependency graph](docs/dependency-graph.md)
 - [Dependency constraint solver](docs/constraint-solver.md)
 - [Static API analysis](docs/api-analysis.md)
+- [Build validation](docs/build-validation.md)
 
 ## Status
 
-Initial scaffolding, local source collector, dependency graph builder, and first constraint solver are implemented. The first local API-analysis slice acquires exact npm artifacts with SHA-2 integrity verification and checks configured TypeScript projects/declaration entrypoints. C/C++ analysis, source-checkout acquisition, third-party dependency acquisition, and integration validation remain future work. No package set is currently certified by this repository.
+Initial scaffolding, local source collector, dependency graph builder, and first constraint solver are implemented. The first local API-analysis slice acquires exact npm artifacts with SHA-2 integrity verification and checks configured TypeScript projects/declaration entrypoints. An explicit-command build-validation runner and initial target plan are now available; the initial GeaStack targets intentionally remain `not_run` until their source/build contexts and reproducible commands are established. C/C++ semantic API analysis, source-checkout acquisition, and link/runtime validation remain future work. No package set is currently certified by this repository.
