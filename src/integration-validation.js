@@ -1,7 +1,7 @@
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
-import { cp, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const execFile = promisify(execFileCallback);
@@ -30,8 +30,13 @@ function packageSegments(name) {
 }
 
 function validateRelativePath(path, label) {
-  if (typeof path !== "string" || path.length === 0 || isAbsolute(path)) {
-    throw new TypeError(`${label} must be a non-empty relative path`);
+  if (typeof path !== "string" || path.length === 0 || isAbsolute(path) ||
+    /^[A-Za-z]:/.test(path) || path.includes("\\\\") ||
+    path.split("/").includes("..")) {
+    throw new TypeError(`${label} must be a canonical relative path without traversal`);
+  }
+  if (path.split("/")[0] === "node_modules") {
+    throw new TypeError(`${label} must not overwrite acquired node_modules packages`);
   }
   const target = resolve("/integration-workspace", path);
   if (!isWithin("/integration-workspace", target)) {
@@ -69,7 +74,7 @@ async function copyPackage(item, nodeModulesRoot, artifactRoot, label) {
   return { package: item.package, version: item.version, path: destination };
 }
 
-async function materializeWorkspace({ solution, artifacts, plan, workspaceDir }) {
+async function materializeWorkspace({ artifacts, plan, workspaceDir }) {
   const workspace = resolve(workspaceDir);
   if (workspace === resolve("/") || workspace === resolve(".")) {
     throw new Error("Refusing an unsafe integration workspace path");
@@ -238,7 +243,7 @@ export async function validateIntegration({ solution, artifacts, plan, workspace
     throw new Error(`Integration requires every selected internal artifact; missing: ${missing.map((item) => item.package).join(", ")}`);
   }
 
-  const materialized = await materializeWorkspace({ solution, artifacts, plan, workspaceDir });
+  const materialized = await materializeWorkspace({ artifacts, plan, workspaceDir });
   let ts;
   try {
     const loaded = await import("typescript");
