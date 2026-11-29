@@ -169,3 +169,39 @@ test("rejects tsconfig path aliases that shadow a selected internal provider art
     await rm(input.root, { recursive: true, force: true });
   }
 });
+
+test("uses the configured standard library set for custom platform globals", async () => {
+  const input = await fixture("export interface Thing { id: string }\\n");
+  await writeFile(join(input.artifacts.packages[0].path, "index.d.ts"),
+    'declare global { interface Navigator { geolocation: "Gea" } }\\nexport {};\\n');
+  input.plan.consumers[0].typescript_projects = [{
+    entrypoints: ["index.d.ts"],
+    compiler_options: { lib: ["ES2022"], types: [], skipLibCheck: false }
+  }];
+  try {
+    const result = await analyzeTypeScriptProjects({ ...input, typescript: ts });
+    assert.equal(result.projects[0].status, "passed");
+    assert.equal(result.status, "static_api_passed");
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
+
+test("supports extensionless declaration imports under bundler resolution", async () => {
+  const input = await fixture("export interface Thing { id: string }\\n");
+  await writeFile(join(input.artifacts.packages[0].path, "local.d.ts"),
+    "export interface Local { value: string }\\n");
+  await writeFile(join(input.artifacts.packages[0].path, "index.d.ts"),
+    'export type { Local } from "./local";\\n');
+  input.plan.consumers[0].typescript_projects = [{
+    entrypoints: ["index.d.ts"],
+    compiler_options: { module: "ESNext", moduleResolution: "Bundler", skipLibCheck: false }
+  }];
+  try {
+    const result = await analyzeTypeScriptProjects({ ...input, typescript: ts });
+    assert.equal(result.projects[0].status, "passed");
+    assert.equal(result.status, "static_api_passed");
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
