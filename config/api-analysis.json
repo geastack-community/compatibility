@@ -18,7 +18,8 @@
             ],
             "types": [],
             "strict": true,
-            "skipLibCheck": false
+            "skipLibCheck": false,
+            "jsx": "preserve"
           }
         }
       ]
