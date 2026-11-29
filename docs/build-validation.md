@@ -83,19 +83,31 @@ npm run validate-builds -- \
 
 Use a fresh output filename for each run. A failed build sets a non-zero process exit code. `partial` and `not_run` are recorded as evidence states, not build failures.
 
-## Initial GeaStack plan
+## Initial GeaStack source contexts
 
-The initial plan names the five selected first-party packages: compiler, core, engine, Gea plugin, and node compatibility. Their command lists are empty for now. The published npm artifacts used by the static API stage are not sufficient evidence to infer the original source build commands, compiler versions, target triples, generated-source steps, or platform flags. Running guessed npm scripts would also execute package-controlled code.
+The initial five-package set is mapped in [config/source-build-contexts.json](../config/source-build-contexts.json). The repository/package-directory mappings are:
 
-Therefore the initial plan intentionally reports `not_run`. The next setup task is to establish, for each package, the exact source revision corresponding to the published artifact and a reproducible build context. Prefer:
+| Package | Source repository | Package directory | Build shape |
+|---|---|---|---|
+| `@geastack/compiler` | `geastack/compiler` | `.` | TypeScript package build |
+| `@geastack/core` | `geastack/core` | `packages/core` | Consumer-driven native/runtime sources |
+| `@geastack/engine` | `geastack/core` | `packages/engine` | Consumer-driven native/TSX sources |
+| `@geastack/geatsc-plugin-gea` | `geastack/core` | `packages/geatsc-plugin-gea` | TypeScript package build |
+| `@geastack/node-compat` | `geastack/node-compat` | `.` | Consumer application build driver |
 
-1. source commit identity tied to the published artifact (or explicitly record that the relation is unknown);
-2. the repository's documented local build command and lockfile;
-3. exact compiler/build-tool versions;
-4. target triple, standard library/sysroot, macros, include paths, and relevant flags for native builds;
-5. explicit generated-source prerequisites and expected outputs.
+The inspected default-branch manifests show that compiler and Gea plugin define explicit `build` scripts. Core and Engine do not define package-local build scripts and ship source files consumed by GeaStack's compiler/toolchain. Node compatibility also has no package `build` script: its `scripts/build.mjs` is a driver for compiling a consumer application entrypoint. These distinctions mean one generic `npm run build` command for all five packages would be incorrect.
 
-For C/C++, prefer a captured `compile_commands.json` and invoke Clang/compiler commands with their original arguments. For TypeScript, use the package's actual build tsconfig and pinned TypeScript toolchain. Do not equate the TypeScript declaration smoke check with a production build.
+The collector now preserves npm's per-version `gitHead` value and reports whether it matches a package-specific tag commit whose package manifest declares that exact version. This is the preferred next source-revision correlation signal. It is not a build attestation, and missing/unmatched values remain unresolved. The npm tarball integrity remains the published artifact identity.
+
+The build plan intentionally keeps commands empty and reports `not_run` until the exact selected versions' source revisions are correlated and their build contexts are complete. The required evidence is:
+
+1. exact source commit for each selected npm version, preferably verified from `gitHead` plus the package manifest at that commit;
+2. the repository's lockfile and exact Node/TypeScript/compiler versions;
+3. for native consumers, target triple, sysroot, compiler/linker, libraries, macros, include paths, and flags;
+4. generated-source prerequisites and expected outputs;
+5. a clean disposable source checkout/worktree for commands that may mutate files.
+
+For C/C++, prefer a captured `compile_commands.json` and preserve the original arguments. For TypeScript, use the source package's actual build tsconfig and pinned toolchain. Do not equate the TypeScript declaration smoke check with a production build.
 
 ## Evidence boundaries
 
