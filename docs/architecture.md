@@ -77,7 +77,9 @@ For each selected target profile, attempt the real package build/link/test workf
 - relevant build flags, macros, include paths, and generated configuration;
 - commands and test results.
 
-A missing CI run is not a pass. Local runs can produce evidence too, provided their environment is recorded.
+The local `validate-builds` runner executes only explicitly configured commands against exact acquired package artifacts; it does not infer or run npm lifecycle scripts. It is not a sandbox, so configured build tools must be trusted. Targets without a reproducible source/build context remain `not_run`. Link validation and runtime tests are separate future evidence stages. A missing CI run is not a pass. Local runs can produce evidence too, provided their environment is recorded.
+
+See [Build validation](build-validation.md) for the command plan, execution boundaries, result statuses, and initial GeaStack targets.
 
 ### 6. Incremental analysis
 
