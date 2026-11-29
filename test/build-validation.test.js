@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { validateBuilds } from "../src/build-validation.js";
@@ -87,6 +87,29 @@ test("rejects build working directories that escape package artifacts", async (t
           executable: process.execPath,
           args: ["-e", "process.exit(0)"],
           cwd: "../"
+        }]
+      }]
+    }
+  });
+  assert.equal(result.status, "failed");
+  assert.equal(result.targets[0].commands[0].status, "rejected");
+});
+
+test("rejects a working-directory symlink that resolves outside the package artifact", async (t) => {
+  const { packageRoot, solution, artifacts } = await fixture(t);
+  const outside = join(packageRoot, "..", "outside");
+  await mkdir(outside);
+  await symlink(outside, join(packageRoot, "escape"), "dir");
+  const result = await validateBuilds({
+    solution, artifacts,
+    plan: {
+      schema_version: 1,
+      targets: [{
+        package: "@geastack/example",
+        commands: [{
+          executable: process.execPath,
+          args: ["-e", "process.exit(0)"],
+          cwd: "escape"
         }]
       }]
     }
