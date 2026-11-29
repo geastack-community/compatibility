@@ -136,7 +136,7 @@ For each target with explicit check commands, the validator initializes a new re
 
 Commands are explicit executable/argv records. Their working directories must remain inside the source checkout. The initial plan runs `npm ci --ignore-scripts` followed by a TypeScript compile-only check for Compiler, and the architecture ratchet plus TypeScript compile-only check for Gea plugin. No package lifecycle scripts are run by npm installation. These checks are deliberately reported as source checks, not full package build evidence.
 
-Core and Engine remain `not_run` because they require a real consumer compile/link fixture and target-specific C++ toolchain. Node compat remains `not_run` because its build driver requires a real application entrypoint and the matching compiler/native context.
+Core and Engine remain `not_run` in this exact source-checkout stage because its commands operate on source repositories, not on the complete consumer dependency closure. The separate exact-artifact WASM consumer stage above now supplies a real TSX consumer, C++ generation, and Emscripten compile/link path. Node compat remains `not_run` in the source-checkout stage because its build driver requires a real application entrypoint and the matching compiler/native context.
 
 Run with a fresh workspace:
 
