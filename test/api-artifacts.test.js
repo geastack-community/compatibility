@@ -38,11 +38,13 @@ test("rejects missing or unsupported integrity metadata", () => {
   assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha512-!!!!"), /Malformed sha512/);
 });
 
-test("accepts npm package archive paths and rejects traversal or non-package roots", () => {
+test("accepts standard and monorepo npm archive roots while rejecting unsafe paths", () => {
   assert.equal(validateArchiveEntries("package/\npackage/package.json\npackage/index.js\n"), 3);
+  assert.equal(validateArchiveEntries("node v22.20/\nnode v22.20/index.d.ts\n"), 2);
+  assert.equal(validateArchiveEntries("react/\nreact/index.d.ts\n"), 2);
   assert.throws(() => validateArchiveEntries("package/../../outside"), /Unsafe path/);
   assert.throws(() => validateArchiveEntries("/etc/passwd"), /Unsafe absolute path/);
-  assert.throws(() => validateArchiveEntries("other/package.json"), /Unsafe path/);
+  assert.throws(() => validateArchiveEntries("package/package.json\nother/index.d.ts"), /Multiple top-level roots/);
 });
 
 test("refuses tarball URLs outside the official HTTPS npm registry before fetching", async () => {
