@@ -118,3 +118,35 @@ For C/C++, prefer a captured `compile_commands.json` and preserve the original a
 Build validation is not link validation. A future link stage should record the exact object/static/shared libraries, linker executable, target, flags, and unresolved symbols. Runtime tests should be a separate stage with explicit test commands and environment/target context.
 
 The project must preserve the distinction between `constraints_satisfied`, `static_api_passed`, `build_passed`, link evidence, and test evidence. No earlier stage should be promoted based on a later stage that was not run.
+
+
+## Exact source checkout validation
+
+Artifact build validation above runs commands against the verified npm tarball tree. It must not be confused with compiling the corresponding source repository revision.
+
+The separate `validate-source-builds` stage uses `config/source-build-validation.json` and the collected source snapshot. A target is eligible only when:
+
+1. the package/version is selected by the supplied solver result;
+2. the exact npm version record has a full 40-character `git_head`;
+3. `source_match.git_head_match` explicitly matches that SHA to a package tag commit;
+4. the repository is resolved from the source context; and
+5. the package manifest at the checked-out commit declares the selected package name and version.
+
+For each eligible target the validator initializes a new repository directory, fetches the exact commit from the configured public GitHub repository, checks it out detached, and verifies `git rev-parse HEAD`. It never checks out a branch or modifies the user's existing source clone. The workspace must not already exist and is retained for inspection.
+
+Commands are explicit executable/argv records. Their working directories must remain inside the source checkout. The initial plan runs `npm ci --ignore-scripts` followed by a TypeScript compile-only check for Compiler, and the architecture ratchet plus TypeScript compile-only check for Gea plugin. No package lifecycle scripts are run by npm installation. These checks are deliberately reported as source checks, not full package build evidence.
+
+Core and Engine remain `not_run` because they require a real consumer compile/link fixture and target-specific C++ toolchain. Node compat remains `not_run` because its build driver requires a real application entrypoint and the matching compiler/native context.
+
+Run with a fresh workspace:
+
+~~~sh
+npm run validate-source-builds -- \\
+  --solution data/solutions/latest-engine.json \\
+  --snapshot data/snapshots/latest.json \\
+  --plan config/source-build-validation.json \\
+  --workspace data/source-validation/latest-engine-v1 \\
+  --output data/source-validation/latest-engine-v1.json
+~~~
+
+The checkout and configured commands require network access and execute with the current user's permissions. This is not a sandbox. Only use trusted source repositories and explicitly reviewed commands. The report records exact commit identity, manifest verification, command argv, output, exit status, and evidence scope.
