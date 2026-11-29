@@ -205,16 +205,28 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
   const missingSelectedArtifacts = solution.selected.filter((item) =>
     artifactByName.get(item.package)?.version !== item.version
   );
-  const diagnostics = missingSelectedArtifacts.map((item) => ({
-    code: "API_SELECTED_ARTIFACT_NOT_ACQUIRED",
-    severity: "warning",
-    consumer_package: item.package,
-    provider_package: null,
-    file: null,
-    line: null,
-    column: null,
-    message: `Selected artifact ${item.package}@${item.version} was not acquired`
-  }));
+  const diagnostics = [
+    ...missingSelectedArtifacts.map((item) => ({
+      code: "API_SELECTED_ARTIFACT_NOT_ACQUIRED",
+      severity: "warning",
+      consumer_package: item.package,
+      provider_package: null,
+      file: null,
+      line: null,
+      column: null,
+      message: `Selected artifact ${item.package}@${item.version} was not acquired`
+    })),
+    ...(artifacts.external_unresolved ?? []).map((item) => ({
+      code: "API_EXTERNAL_ARTIFACT_NOT_ACQUIRED",
+      severity: "warning",
+      consumer_package: item.constraints?.[0]?.from?.package ?? null,
+      provider_package: item.package,
+      file: null,
+      line: null,
+      column: null,
+      message: `External npm artifact ${item.package} could not be verified: ${item.status}`
+    }))
+  ];
   const projects = [];
   const references = [];
   const externalModules = new Set();
@@ -333,7 +345,8 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
           const selectedInternal = selectedProviderName !== null;
           const unresolvedExternal = !resolvedFile && !selectedInternal &&
             !moduleSpecifier.startsWith(".") && !moduleSpecifier.startsWith("/");
-          const verifiedExternal = resolvedFile && externalRoots.some((item) => item.paths.some((root) => isWithin(root, resolvedFile)));
+          const externalProvider = resolvedFile ? externalRoots.find((item) => item.paths.some((root) => isWithin(root, resolvedFile))) ?? null : null;
+          const verifiedExternal = externalProvider !== null;
           const resolvedExternal = resolvedFile && !consumerLocal && !providerPackage && !verifiedExternal && !selectedInternal;
           const escapedInternal = resolvedFile && selectedInternal && !providerPackage &&
             (selectedProviderName !== consumer.package || !consumerLocal);
@@ -381,6 +394,8 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
             file: relative(consumerRoot, sourceFile.fileName).split(sep).join("/"),
             module: moduleSpecifier,
             provider_package: providerPackage,
+            external_provider_package: externalProvider?.package ?? null,
+            external_provider_version: externalProvider?.version ?? null,
             resolved_file: resolvedFile,
             resolution_status: !resolvedFile ? "not_resolved" :
               providerPackage || consumerLocal ? "resolved" :
