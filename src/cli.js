@@ -3,6 +3,11 @@ import { readFile } from "node:fs/promises";
 import { collectSources, readSources, writeSnapshot } from "./collector.js";
 import { buildDependencyGraph } from "./dependency-graph.js";
 import { solveDependencyGraph } from "./solver.js";
+import { acquireSelectedArtifacts } from "./api-analysis/artifacts.js";
+import { analyzeTypeScriptProjects } from "./api-analysis/typescript.js";
+import { validateBuilds } from "./build-validation.js";
+import { validateSourceBuilds } from "./source-build-validation.js";
+import { validateIntegration } from "./integration-validation.js";
 
 function argument(name, fallback) {
   const index = process.argv.indexOf(name);
@@ -11,6 +16,11 @@ function argument(name, fallback) {
 
 function hasFlag(name) {
   return process.argv.includes(name);
+}
+
+async function readJson(path, label) {
+  if (!path) throw new Error(`Missing required ${label} path`);
+  return JSON.parse(await readFile(path, "utf8"));
 }
 
 function parseRoots(value) {
@@ -47,7 +57,7 @@ async function collect() {
 async function graph() {
   const inputPath = argument("--input", "data/snapshots/latest.json");
   const outputPath = argument("--output", "data/graphs/latest.json");
-  const snapshot = JSON.parse(await readFile(inputPath, "utf8"));
+  const snapshot = await readJson(inputPath, "graph input");
   const result = buildDependencyGraph(snapshot);
   await writeSnapshot(result, outputPath);
   console.log(`Built graph for ${result.packages.length} packages and ${result.edges.length} dependency edges.`);
@@ -58,7 +68,7 @@ async function solve() {
   const inputPath = argument("--input", "data/graphs/latest.json");
   const outputPath = argument("--output", "data/solutions/latest.json");
   const roots = parseRoots(argument("--roots", ""));
-  const graph = JSON.parse(await readFile(inputPath, "utf8"));
+  const graph = await readJson(inputPath, "solver input");
   const result = solveDependencyGraph(graph, {
     roots,
     includeOptional: hasFlag("--include-optional"),
@@ -84,14 +94,162 @@ async function solve() {
   }
 }
 
+async function acquireArtifacts() {
+  const solutionPath = argument("--solution", "data/solutions/latest.json");
+  const outputPath = argument("--output", "data/artifacts/latest");
+  const manifestPath = argument("--manifest-output", `${outputPath}.json`);
+  const solution = await readJson(solutionPath, "solver solution");
+  const result = await acquireSelectedArtifacts(solution, { outputDir: outputPath });
+  await writeSnapshot(result, manifestPath);
+  console.log(`Artifact acquisition status: ${result.status}`);
+  console.log(`Verified internal packages: ${result.packages.length}`);
+  console.log(`Verified external packages: ${result.external_packages?.length ?? 0}`);
+  console.log(`Unresolved external packages: ${result.external_unresolved?.length ?? 0}`);
+  console.log(`Artifact root: ${result.output_root}`);
+  console.log(`Artifact manifest: ${manifestPath}`);
+}
+
+async function analyzeApi() {
+  const solutionPath = argument("--solution", "data/solutions/latest.json");
+  const artifactsPath = argument("--artifacts", "data/artifacts/latest.json");
+  const planPath = argument("--plan", "config/api-analysis.json");
+  const outputPath = argument("--output", "data/api-analysis/latest.json");
+  const [solution, artifacts, plan] = await Promise.all([
+    readJson(solutionPath, "solver solution"),
+    readJson(artifactsPath, "artifact manifest"),
+    readJson(planPath, "API analysis plan")
+  ]);
+  const result = await analyzeTypeScriptProjects({ solution, artifacts, plan });
+  await writeSnapshot(result, outputPath);
+  console.log(`TypeScript API analysis status: ${result.status}`);
+  console.log(`Projects: ${result.projects.length}; references: ${result.references.length}; diagnostics: ${result.diagnostics.length}`);
+  console.log(`Report: ${outputPath}`);
+  for (const item of result.diagnostics) {
+    console.log(`${item.severity} ${item.code}: ${item.consumer_package} ${item.file ?? ""} ${item.message}`);
+  }
+  if (result.status === "failed") process.exitCode = 1;
+}
+
+async function validateBuild() {
+  const solutionPath = argument("--solution", "data/solutions/latest.json");
+  const artifactsPath = argument("--artifacts", "data/artifacts/latest.json");
+  const planPath = argument("--plan", "config/build-validation.json");
+  const outputPath = argument("--output", "data/build-validation/latest.json");
+  const [solution, artifacts, plan] = await Promise.all([
+    readJson(solutionPath, "solver solution"),
+    readJson(artifactsPath, "artifact manifest"),
+    readJson(planPath, "build validation plan")
+  ]);
+  const result = await validateBuilds({ solution, artifacts, plan });
+  await writeSnapshot(result, outputPath);
+  console.log(`Build validation status: ${result.status}`);
+  console.log(`Targets: ${result.summary.total}; passed: ${result.summary.passed}; failed: ${result.summary.failed}; not_run: ${result.summary.not_run}; partial: ${result.summary.partial}`);
+  console.log(`Report: ${outputPath}`);
+  for (const target of result.targets) {
+    console.log(`${target.status} ${target.package}: ${target.reason ?? ""}`);
+    for (const command of target.commands) {
+      console.log(`  ${command.status}: ${command.executable} ${command.args.join(" ")}`);
+      if (command.message) console.log(`    ${command.message}`);
+    }
+  }
+  if (result.status === "failed") process.exitCode = 1;
+}
+
+
+async function validateSourceBuild() {
+  const solutionPath = argument("--solution", "data/solutions/latest-engine.json");
+  const snapshotPath = argument("--snapshot", "data/snapshots/latest.json");
+  const planPath = argument("--plan", "config/source-build-validation.json");
+  const workspacePath = argument("--workspace", "data/source-validation/latest");
+  const outputPath = argument("--output", "data/source-validation/latest.json");
+  const [solution, snapshot, plan] = await Promise.all([
+    readJson(solutionPath, "solver solution"),
+    readJson(snapshotPath, "source snapshot"),
+    readJson(planPath, "source build validation plan")
+  ]);
+  const result = await validateSourceBuilds({
+    solution, snapshot, plan, workspaceDir: workspacePath
+  });
+  await writeSnapshot(result, outputPath);
+  console.log(`Source validation status: ${result.status}`);
+  console.log(`Targets: ${result.summary.total}; passed: ${result.summary.passed}; failed: ${result.summary.failed}; not_run: ${result.summary.not_run}; partial: ${result.summary.partial}`);
+  console.log(`Workspace: ${result.workspace}`);
+  console.log(`Report: ${outputPath}`);
+  console.log(result.warning);
+  for (const target of result.targets) {
+    console.log(`${target.status} ${target.package}@${target.version ?? "?"}: ${target.reason ?? target.evidence_scope ?? ""}`);
+    if (target.source_commit) {
+      const manifestStatus = target.source_manifest_verified === true
+        ? "yes"
+        : target.source_manifest_verified === false ? "no" : "not checked";
+      console.log(`  source commit: ${target.source_commit}; manifest verified: ${manifestStatus}`);
+    }
+    for (const checkout of target.checkout_commands ?? []) {
+      console.log(`  checkout ${checkout.status}: ${checkout.executable} ${checkout.args.join(" ")}`);
+      if (checkout.message) console.log(`    ${checkout.message}`);
+    }
+    for (const command of target.commands ?? []) {
+      console.log(`  ${command.status}: ${command.executable} ${command.args?.join(" ") ?? ""}`);
+      if (command.message) console.log(`    ${command.message}`);
+      if (command.stderr) console.log(command.stderr);
+    }
+  }
+  if (result.status === "failed") process.exitCode = 1;
+}
+
+async function validateIntegrationArtifacts() {
+  const solutionPath = argument("--solution", "data/solutions/latest.json");
+  const artifactsPath = argument("--artifacts", "data/artifacts/latest.json");
+  const planPath = argument("--plan", "config/integration-validation.json");
+  const workspacePath = argument("--workspace", "data/integration-validation/latest");
+  const outputPath = argument("--output", "data/integration-validation/latest.json");
+  const [solution, artifacts, plan] = await Promise.all([
+    readJson(solutionPath, "solver solution"),
+    readJson(artifactsPath, "artifact manifest"),
+    readJson(planPath, "integration validation plan")
+  ]);
+  const result = await validateIntegration({
+    solution, artifacts, plan, workspaceDir: workspacePath
+  });
+  await writeSnapshot(result, outputPath);
+  console.log(`Artifact integration status: ${result.status}`);
+  console.log(`Internal packages: ${result.summary?.internal_packages ?? result.packages?.length ?? 0}; external packages: ${result.summary?.external_packages ?? 0}`);
+  console.log(`TypeScript projects passed: ${result.summary?.typescript_passed ?? 0}; runtime commands passed: ${result.summary?.runtime_passed ?? 0}`);
+  console.log(`Workspace: ${result.workspace ?? "not created"}`);
+  console.log(`Report: ${outputPath}`);
+  for (const project of result.typescript_projects ?? []) {
+    console.log(`${project.status} TypeScript ${project.project}`);
+    for (const diagnostic of project.diagnostics ?? []) {
+      console.log(`  ${diagnostic.severity} ${diagnostic.code}: ${diagnostic.file ?? project.project}${diagnostic.line ? `:${diagnostic.line}:${diagnostic.column}` : ""}: ${diagnostic.message}`);
+    }
+  }
+  for (const command of result.runtime_commands ?? []) {
+    console.log(`${command.status} ${command.executable} ${command.args.join(" ")}`);
+    if (command.message) console.log(`  ${command.message}`);
+    if (command.stderr) console.log(command.stderr);
+  }
+  if (result.status === "failed") process.exitCode = 1;
+}
+
 async function main() {
   const command = process.argv[2];
   if (command === "collect") return collect();
   if (command === "graph") return graph();
   if (command === "solve") return solve();
-  console.error("Usage: npm run collect -- [--config config/sources.json] [--output data/snapshots/latest.json]");
-  console.error("   or: npm run graph -- [--input data/snapshots/latest.json] [--output data/graphs/latest.json]");
-  console.error("   or: npm run solve -- --roots <package[@range],...> [--input data/graphs/latest.json]");
+  if (command === "acquire-artifacts") return acquireArtifacts();
+  if (command === "analyze-api") return analyzeApi();
+  if (command === "validate-builds") return validateBuild();
+  if (command === "validate-source-builds") return validateSourceBuild();
+  if (command === "validate-integration") return validateIntegrationArtifacts();
+  console.error("Usage:");
+  console.error("  npm run collect -- [--config config/sources.json] [--output data/snapshots/latest.json]");
+  console.error("  npm run graph -- [--input data/snapshots/latest.json] [--output data/graphs/latest.json]");
+  console.error("  npm run solve -- --roots <package[@range],...> [--input data/graphs/latest.json]");
+  console.error("  npm run acquire-artifacts -- --solution <file> --output <directory>");
+  console.error("  npm run analyze-api -- --solution <file> --artifacts <file> --plan <file> --output <file>");
+  console.error("  npm run validate-builds -- --solution <file> --artifacts <file> --plan <file> --output <file>");
+  console.error("  npm run validate-source-builds -- --solution <file> --snapshot <file> --plan <file> --workspace <dir> --output <file>");
+  console.error("  npm run validate-integration -- --solution <file> --artifacts <file> --plan <file> --workspace <dir> --output <file>");
   process.exitCode = 2;
 }
 

@@ -45,7 +45,10 @@ The source inventory covers first-party publishable GeaStack packages across the
 - [Source collection](docs/source-collector.md)
 - [Dependency graph](docs/dependency-graph.md)
 - [Dependency constraint solver](docs/constraint-solver.md)
+- [Static API analysis](docs/api-analysis.md)
+- [Build validation](docs/build-validation.md)
+- [Artifact integration validation](docs/integration-validation.md)
 
 ## Status
 
-Initial scaffolding, local source collector, dependency graph builder, and first constraint solver. No package set is currently certified by this repository. Live inventory collection and compatibility validation remain separate steps.
+Initial scaffolding, local source collector, dependency graph builder, and first constraint solver are implemented. The first local API-analysis slice acquires exact npm artifacts with SHA-2 integrity verification and checks configured TypeScript projects/declaration entrypoints. An artifact-integration runner now materializes verified npm packages into a dedicated consumer workspace, compiles the configured TypeScript fixture, and runs explicit runtime import smoke checks without invoking npm lifecycle scripts. A separate explicit-command build runner is available; its initial GeaStack targets intentionally remain `not_run` until exact npm `gitHead` source revisions and reproducible build contexts are established. The source collector now retains npm `gitHead` metadata; the selected five package versions all correlate to their exact tag commits. The five source build contexts now record lockfiles, compiler versions, build-script side effects, and consumer-build blockers. A separate `validate-source-builds` stage checks exact `gitHead` source commits in disposable checkouts and runs explicit TypeScript/architecture checks without npm lifecycle scripts. C/C++ semantic API analysis, source-checkout acquisition, and link/runtime validation remain future work. No package set is currently certified by this repository.

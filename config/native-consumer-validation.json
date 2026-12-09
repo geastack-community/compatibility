@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "description": "Build a minimal Gea consumer from integrity-verified npm artifacts through the published @geastack/cli WASM simulator path. Requires an activated Emscripten SDK on PATH; no npm install or package lifecycle scripts are run.",
+  "files": {
+    "package.json": "{\n  \"name\": \"@geastack-community/compatibility-native-consumer\",\n  \"version\": \"0.0.0\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"gea\": {\n    \"id\": \"compatibility-native-smoke\",\n    \"name\": \"Compatibility Native Smoke\",\n    \"entry\": \"index.tsx\",\n    \"runtime\": \"gea\",\n    \"targets\": {\n      \"web\": true\n    }\n  }\n}\n",
+    "index.tsx": "import { mount, ReactiveComponent } from \"@geastack/core\";\n\nclass App extends ReactiveComponent {\n  count = 0;\n\n  template() {\n    return (\n      <div>\n        <span>{this.count}</span>\n      </div>\n    );\n  }\n}\n\nmount(App);\n",
+    "build-wasm.mjs": "import { readFileSync } from \"node:fs\";\nimport { join } from \"node:path\";\nimport { findCurrentApp } from \"./node_modules/@geastack/cli/src/manifest.mjs\";\nimport { buildSimulatorApp } from \"./node_modules/@geastack/cli/src/web/adapter.mjs\";\n\nconst app = findCurrentApp(process.cwd());\nif (!app) throw new Error(\"Consumer app manifest was not discovered\");\nif (!app.targets?.web) throw new Error(\"Consumer app must declare gea.targets.web\");\n\nconst { paths } = buildSimulatorApp({\n  app,\n  env: process.env,\n  stdout: (message) => process.stdout.write(`${message}\\n`)\n});\nconst wasmPath = join(paths.public, app.id, \"module.wasm\");\nconst wasm = readFileSync(wasmPath);\nif (wasm.length < 8 || !wasm.subarray(0, 4).equals(Buffer.from([0x00, 0x61, 0x73, 0x6d]))) {\n  throw new Error(`Output is not a valid WebAssembly module: ${wasmPath}`);\n}\nprocess.stdout.write(`Verified WebAssembly module: ${wasmPath} (${wasm.length} bytes)\\n`);\n"
+  },
+  "typescript_projects": [],
+  "runtime_commands": [
+    {
+      "executable": "node",
+      "args": [
+        "build-wasm.mjs"
+      ],
+      "timeout_ms": 600000,
+      "env": {
+        "GEA_WEB_JOBS": "2"
+      },
+      "inherit_env": [
+        "HOME",
+        "EMSDK",
+        "EM_CONFIG",
+        "EMSDK_NODE",
+        "EMSDK_PYTHON",
+        "PYTHON",
+        "JAVA_HOME"
+      ]
+    }
+  ]
+}

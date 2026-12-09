@@ -98,6 +98,9 @@ function normalizeNpmVersion(manifest, version) {
   return {
     version,
     published_at: manifest.time?.[version] ?? null,
+    git_head: typeof item.gitHead === "string" && /^[0-9a-f]{40}$/i.test(item.gitHead)
+      ? item.gitHead.toLowerCase()
+      : null,
     dependencies: item.dependencies ?? {},
     peer_dependencies: item.peerDependencies ?? {},
     peer_dependencies_meta: item.peerDependenciesMeta ?? {},
@@ -144,6 +147,12 @@ function matchNpmVersionsToTags(tags, versions) {
     const manifestMatches = packageTags
       .filter((tag) => tag.package_manifest?.version === item.version)
       .map((tag) => tag.name);
+    const gitHeadMatches = item.git_head
+      ? packageTags
+        .filter((tag) => tag.commit_sha?.toLowerCase() === item.git_head &&
+          tag.package_manifest?.version === item.version)
+        .map((tag) => tag.name)
+      : [];
 
     const match = (matches) => matches.length === 1
       ? { status: "matched", tag: matches[0] }
@@ -155,7 +164,10 @@ function matchNpmVersionsToTags(tags, versions) {
       ...item,
       source_match: {
         package_tag_match: match(tagNameMatches),
-        manifest_version_match: match(manifestMatches)
+        manifest_version_match: match(manifestMatches),
+        git_head_match: item.git_head
+          ? { ...match(gitHeadMatches), commit_sha: item.git_head }
+          : { status: "unavailable" }
       }
     };
   });
@@ -297,7 +309,7 @@ export async function collectSources({
   return {
     schema_version: 2,
     collected_at: collectedAt,
-    collector: { name: "geastack-community-compatibility", version: "0.2.2" },
+    collector: { name: "geastack-community-compatibility", version: "0.2.3" },
     sources: output
   };
 }

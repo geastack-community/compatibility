@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "description": "Explicit local build-validation plan. Commands remain disabled until exact npm-to-source revisions and reproducible build contexts are verified; the validator never guesses or runs package lifecycle scripts.",
+  "targets": [
+    {
+      "package": "@geastack/compiler",
+      "commands": [],
+      "reason": "Source mapping and candidate npm build command are documented in config/source-build-contexts.json; exact selected-version gitHead must be verified before execution."
+    },
+    {
+      "package": "@geastack/core",
+      "commands": [],
+      "reason": "Consumer-driven native/runtime sources; requires a real compiler/toolchain fixture, not a package-local npm build command."
+    },
+    {
+      "package": "@geastack/engine",
+      "commands": [],
+      "reason": "Consumer-driven native/TSX sources; requires matching core sources and a target-specific consumer compile/link fixture."
+    },
+    {
+      "package": "@geastack/geatsc-plugin-gea",
+      "commands": [],
+      "reason": "Source package defines a TypeScript build script; exact selected-version gitHead and disposable source checkout must be verified before execution."
+    },
+    {
+      "package": "@geastack/node-compat",
+      "commands": [],
+      "reason": "No package build script; scripts/build.mjs builds consumer application entrypoints, not the package itself."
+    }
+  ]
+}

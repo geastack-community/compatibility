@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "description": "Source build context inventory for the initial five-package GeaStack integration set. Revisions are resolved from the collector's npm gitHead evidence for the exact selected package version; no source build commands are enabled until revision and build prerequisites are verified.",
+  "revision_policy": {
+    "preferred": "npm gitHead matched to a repository commit and verified against the package manifest at that commit",
+    "fallback": "unmatched or missing gitHead remains unresolved; a version/tag-name match alone is not accepted as an exact source revision",
+    "artifact_identity": "The npm tarball integrity remains the identity of the published artifact; gitHead is source-revision metadata, not a build attestation."
+  },
+  "targets": [
+    {
+      "package": "@geastack/compiler",
+      "repository": "geastack/compiler",
+      "package_directory": ".",
+      "build_kind": "typescript-package",
+      "source_build_command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "prerequisites": [
+        "exact gitHead revision",
+        "Node.js >=20.19",
+        "npm lockfile dependencies",
+        "TypeScript from the pinned lockfile"
+      ],
+      "caveats": [
+        "The build script runs lint/formatting before TypeScript compilation and may modify the checkout; run only in a clean disposable worktree."
+      ],
+      "lockfile": "package-lock.json",
+      "lockfile_version": 3,
+      "typescript_version_from_lockfile": "5.9.3",
+      "source_tsconfig": "tsconfig.json",
+      "source_tsconfig_module": "NodeNext",
+      "source_tsconfig_module_resolution": "NodeNext",
+      "source_build_script": "npm run build",
+      "source_build_script_caveats": [
+        "The build script starts with npm run lint, which runs prettier --write --cache --log-level warn . and can modify the source checkout.",
+        "The build script then runs architecture checks, TypeScript emit, executable-bit marking, and emitted build checks.",
+        "Do not invoke npm run build in a shared or user working tree. A disposable exact-commit checkout is required.",
+        "A compile-only check can use the lockfile-pinned TypeScript compiler with tsc -p tsconfig.json, but that is not equivalent to the full package build."
+      ],
+      "compile_only_command": [
+        "node_modules/.bin/tsc",
+        "-p",
+        "tsconfig.json"
+      ],
+      "install_command": [
+        "npm",
+        "ci",
+        "--ignore-scripts"
+      ],
+      "install_context": "Repository root at exact gitHead; package-lock.json pins TypeScript 5.9.3 and all development dependencies."
+    },
+    {
+      "package": "@geastack/core",
+      "repository": "geastack/core",
+      "package_directory": "packages/core",
+      "build_kind": "consumer-native-sources",
+      "source_build_command": null,
+      "prerequisites": [
+        "exact gitHead revision",
+        "GeaStack compiler/toolchain",
+        "consumer fixture and generated-source contract",
+        "target-specific C++ toolchain and system libraries"
+      ],
+      "caveats": [
+        "The package manifest has no build script; the published package contains C/C++ and TypeScript runtime sources. A package-local npm build command must not be invented."
+      ],
+      "lockfile": null,
+      "source_build_script": null,
+      "source_build_script_caveats": [
+        "The package manifest has no build script and no package-local package-lock.json at the matched source commit.",
+        "The package contains runtime TypeScript, generated/runtime support, and C++ source files; actual build behavior is driven by a consumer application and GeaStack compiler.",
+        "Do not classify a standalone syntax check or a guessed C++ compile as a package build."
+      ],
+      "compile_only_command": null,
+      "install_command": null
+    },
+    {
+      "package": "@geastack/engine",
+      "repository": "geastack/core",
+      "package_directory": "packages/engine",
+      "build_kind": "consumer-native-sources",
+      "source_build_command": null,
+      "prerequisites": [
+        "exact gitHead revision",
+        "matching @geastack/core source/artifact",
+        "GeaStack compiler/toolchain",
+        "target-specific C++ toolchain and system libraries"
+      ],
+      "caveats": [
+        "The package manifest has no build script; it ships native sources and TSX component sources. Its build evidence belongs to a consumer compile/link fixture."
+      ],
+      "lockfile": null,
+      "source_build_script": null,
+      "source_build_script_caveats": [
+        "The package manifest has no build script and no package-local lockfile at the matched source commit.",
+        "The package ships TSX component sources and multiple C++ implementation files; a meaningful build requires a consumer fixture, generated inputs, and target-specific compiler/linker settings."
+      ],
+      "compile_only_command": null,
+      "install_command": null
+    },
+    {
+      "package": "@geastack/geatsc-plugin-gea",
+      "repository": "geastack/core",
+      "package_directory": "packages/geatsc-plugin-gea",
+      "build_kind": "typescript-package",
+      "source_build_command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "prerequisites": [
+        "exact gitHead revision",
+        "Node.js >=20.19",
+        "npm lockfile dependencies",
+        "TypeScript from the pinned lockfile"
+      ],
+      "caveats": [
+        "The build invokes the prebuild architecture check and TypeScript declaration/JavaScript emit; dependencies must be installed from the source package lockfile."
+      ],
+      "lockfile": "packages/geatsc-plugin-gea/package-lock.json",
+      "lockfile_version": 3,
+      "typescript_version_from_lockfile": "5.9.3",
+      "source_tsconfig": "packages/geatsc-plugin-gea/tsconfig.json",
+      "source_tsconfig_module": "NodeNext",
+      "source_tsconfig_module_resolution": "NodeNext",
+      "source_build_script": "npm run build",
+      "source_build_script_caveats": [
+        "The build script's prebuild lifecycle runs the architecture ratchet before TypeScript emit.",
+        "The package has a package-local lockfile, so install and build should run from packages/geatsc-plugin-gea.",
+        "Use a disposable exact-commit source checkout and npm ci --ignore-scripts before explicitly invoking the architecture check and TypeScript compiler."
+      ],
+      "compile_only_command": [
+        "node_modules/.bin/tsc",
+        "-p",
+        "tsconfig.json"
+      ],
+      "architecture_command": [
+        "node",
+        "scripts/architecture/ratchet-gea-rendered-cpp-source.mjs"
+      ],
+      "install_command": [
+        "npm",
+        "ci",
+        "--ignore-scripts"
+      ],
+      "install_context": "packages/geatsc-plugin-gea at exact gitHead; package-local package-lock.json."
+    },
+    {
+      "package": "@geastack/node-compat",
+      "repository": "geastack/node-compat",
+      "package_directory": ".",
+      "build_kind": "consumer-build-driver",
+      "source_build_command": null,
+      "prerequisites": [
+        "exact gitHead revision",
+        "matching @geastack/compiler",
+        "a real GeaStack application entrypoint",
+        "C++ compiler/linker and platform dependencies"
+      ],
+      "caveats": [
+        "The package has no package build script. scripts/build.mjs builds a consumer application entrypoint; it is not a standalone package build."
+      ],
+      "lockfile": "package-lock.json",
+      "lockfile_version": 3,
+      "typescript_version_from_lockfile": null,
+      "source_build_script": null,
+      "source_build_script_caveats": [
+        "There is no package build script. scripts/build.mjs compiles a consumer application entrypoint and requires a real application project plus compiler/native target context.",
+        "The package lockfile is available, but installing the package alone does not create a meaningful package build target."
+      ],
+      "compile_only_command": null,
+      "install_command": [
+        "npm",
+        "ci",
+        "--ignore-scripts"
+      ],
+      "install_context": "Repository root at exact gitHead; package-lock.json pins package development dependencies."
+    }
+  ]
+}

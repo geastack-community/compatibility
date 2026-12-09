@@ -1,0 +1,242 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { execFile as execFileCallback } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  acquireSelectedArtifacts,
+  validateArchiveEntries,
+  verifyTarballIntegrity
+} from "../src/api-analysis/artifacts.js";
+import { acquireExternalArtifacts, resolveExternalPackages } from "../src/api-analysis/external.js";
+
+const execFile = promisify(execFileCallback);
+
+test("verifies npm SHA-512 SRI against exact tarball bytes", () => {
+  const bytes = Buffer.from("verified npm package archive");
+  const digest = createHash("sha512").update(bytes).digest("base64");
+  assert.deepEqual(
+    verifyTarballIntegrity(bytes, `sha512-${digest}`),
+    { algorithm: "sha512", digest }
+  );
+  assert.throws(
+    () => verifyTarballIntegrity(Buffer.from("different bytes"), `sha512-${digest}`),
+    /integrity mismatch/
+  );
+});
+
+test("rejects missing or unsupported integrity metadata", () => {
+  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), null), /no npm dist.integrity/);
+  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha1-abc"), /no supported SHA-2/);
+  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha512-invalid sha256-YWJj"), /Malformed sha512/);
+  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha512-YWJj"), /Malformed sha512 digest length/);
+  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha384-YWJj"), /Malformed sha384 digest length/);
+  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha256-YWJj"), /Malformed sha256 digest length/);
+  assert.throws(() => verifyTarballIntegrity(Buffer.from("x"), "sha512-!!!!"), /Malformed sha512/);
+});
+
+test("accepts standard and monorepo npm archive roots while rejecting unsafe paths", () => {
+  assert.equal(validateArchiveEntries("package/\npackage/package.json\npackage/index.js\n"), 3);
+  assert.equal(validateArchiveEntries("node v22.20/\nnode v22.20/index.d.ts\n"), 2);
+  assert.equal(validateArchiveEntries("react/\nreact/index.d.ts\n"), 2);
+  assert.throws(() => validateArchiveEntries("package/../../outside"), /Unsafe path/);
+  assert.throws(() => validateArchiveEntries("/etc/passwd"), /Unsafe absolute path/);
+  assert.throws(() => validateArchiveEntries("package/package.json\nother/index.d.ts"), /Multiple top-level roots/);
+});
+
+test("refuses tarball URLs outside the official HTTPS npm registry before fetching", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-artifact-test-"));
+  const solution = {
+    status: "constraints_satisfied",
+    selected: [{
+      package: "@scope/pkg",
+      version: "1.0.0",
+      dist: { tarball: "http://example.com/pkg.tgz", integrity: "sha512-YWJj" }
+    }]
+  };
+  let fetched = false;
+  try {
+    await assert.rejects(
+      acquireSelectedArtifacts(solution, {
+        outputDir: root,
+        fetchImpl: async () => { fetched = true; throw new Error("should not fetch"); }
+      }),
+      /Only HTTPS tarballs hosted by registry.npmjs.org/
+    );
+    assert.equal(fetched, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("downloads, verifies, extracts, and links an exact npm package artifact", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-artifact-integration-"));
+  try {
+    const packageRoot = join(root, "package");
+    const outputRoot = join(root, "artifacts");
+    const archive = join(root, "pkg.tgz");
+    await mkdir(packageRoot);
+    await writeFile(join(packageRoot, "package.json"), JSON.stringify({
+      name: "@scope/pkg",
+      version: "1.0.0",
+      types: "./index.d.ts"
+    }));
+    await writeFile(join(packageRoot, "index.d.ts"), "export interface Value { id: string }\n");
+    await execFile("tar", ["-czf", archive, "-C", root, "package"]);
+    const bytes = await readFile(archive);
+    const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+    const tarballUrl = "https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz";
+    const solution = {
+      status: "constraints_satisfied",
+      selected: [{
+        package: "@scope/pkg",
+        version: "1.0.0",
+        dist: { tarball: tarballUrl, integrity }
+      }]
+    };
+
+    const result = await acquireSelectedArtifacts(solution, {
+      outputDir: outputRoot,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        url: tarballUrl,
+        arrayBuffer: async () => bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength
+        )
+      })
+    });
+
+    assert.equal(result.status, "artifacts_acquired");
+    assert.equal(result.solution_sha256, createHash("sha256").update(JSON.stringify(solution)).digest("hex"));
+    assert.equal(result.packages[0].verified_integrity.algorithm, "sha512");
+    assert.equal(JSON.parse(await readFile(join(outputRoot, "@scope", "pkg", "package.json"), "utf8")).version, "1.0.0");
+    assert.equal(
+      await realpath(join(outputRoot, "node_modules", "@scope", "pkg")),
+      await realpath(join(outputRoot, "@scope", "pkg"))
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test("resolves exact external npm versions and their required transitive dependencies", async () => {
+  const packuments = {
+    "external-package": {
+      versions: {
+        "1.0.0": { dist: { tarball: "https://registry.npmjs.org/external-package/-/external-package-1.0.0.tgz", integrity: "sha512-YWJj" } },
+        "1.4.0": {
+          dependencies: { "transitive-package": "^2.0.0" },
+          dist: { tarball: "https://registry.npmjs.org/external-package/-/external-package-1.4.0.tgz", integrity: "sha512-YWJj" }
+        }
+      }
+    },
+    "transitive-package": {
+      versions: {
+        "2.0.0": { dist: { tarball: "https://registry.npmjs.org/transitive-package/-/transitive-package-2.0.0.tgz", integrity: "sha512-YWJj" } },
+        "2.5.0": { dist: { tarball: "https://registry.npmjs.org/transitive-package/-/transitive-package-2.5.0.tgz", integrity: "sha512-YWJj" } }
+      }
+    }
+  };
+  const solution = {
+    external_dependencies: [{
+      from: { package: "@geastack/compiler", version: "1.0.69" },
+      dependency: { name: "external-package", range: "^1.2.0", kind: "runtime" }
+    }]
+  };
+  const result = await resolveExternalPackages(solution, {
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.deepEqual(result.packages.map((item) => [item.package, item.version]), [
+    ["external-package", "1.4.0"],
+    ["transitive-package", "2.5.0"]
+  ]);
+  assert.deepEqual(result.unresolved, []);
+});
+
+test("keeps conflicting external npm ranges explicitly unresolved", async () => {
+  const solution = {
+    external_dependencies: [
+      { from: { package: "a", version: "1.0.0" }, dependency: { name: "external-package", range: "^1.0.0", kind: "runtime" } },
+      { from: { package: "b", version: "1.0.0" }, dependency: { name: "external-package", range: "^2.0.0", kind: "runtime" } }
+    ]
+  };
+  const result = await resolveExternalPackages(solution, {
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        versions: {
+          "1.5.0": { dist: { tarball: "https://registry.npmjs.org/external-package/-/external-package-1.5.0.tgz", integrity: "sha512-YWJj" } },
+          "2.5.0": { dist: { tarball: "https://registry.npmjs.org/external-package/-/external-package-2.5.0.tgz", integrity: "sha512-YWJj" } }
+        }
+      })
+    })
+  });
+  assert.equal(result.packages.length, 0);
+  assert.equal(result.unresolved[0].status, "no_matching_verified_version");
+});
+
+
+test("downloads and verifies external npm artifacts into a separate artifact tree", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-external-artifact-"));
+  try {
+    const packageRoot = join(root, "package");
+    const archive = join(root, "external.tgz");
+    const outputRoot = join(root, "artifacts");
+    await mkdir(packageRoot);
+    await writeFile(join(packageRoot, "package.json"), JSON.stringify({
+      name: "external-package",
+      version: "1.2.0",
+      types: "./index.d.ts"
+    }));
+    await writeFile(join(packageRoot, "index.d.ts"), "export interface External { id: string }\n");
+    await execFile("tar", ["-czf", archive, "-C", root, "package"]);
+    const bytes = await readFile(archive);
+    const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
+    const tarball = "https://registry.npmjs.org/external-package/-/external-package-1.2.0.tgz";
+    const solution = {
+      external_dependencies: [{
+        from: { package: "@geastack/compiler", version: "1.0.69" },
+        dependency: { name: "external-package", range: "^1.0.0", kind: "runtime" }
+      }]
+    };
+    const result = await acquireExternalArtifacts(solution, {
+      outputDir: outputRoot,
+      fetchImpl: async (url) => {
+        if (String(url).includes("/-/")) {
+          return {
+            ok: true,
+            status: 200,
+            url: tarball,
+            arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            versions: {
+              "1.2.0": { dist: { tarball, integrity } }
+            }
+          })
+        };
+      }
+    });
+    assert.equal(result.unresolved.length, 0);
+    assert.equal(result.packages[0].version, "1.2.0");
+    assert.equal(result.packages[0].verified_integrity.algorithm, "sha512");
+    assert.equal(
+      await realpath(join(outputRoot, "node_modules", "external-package")),
+      await realpath(join(outputRoot, "_external", "external-package"))
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

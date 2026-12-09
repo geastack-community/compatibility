@@ -9,7 +9,7 @@ The collector records:
 - GitHub repository default branch;
 - all repository tags and their reported commit SHAs;
 - GitHub release metadata associated with tags, plus releases whose tag names do not match a collected tag;
-- all published npm versions, dist-tags, dependency ranges, publication timestamps, tarball URLs, and integrity hashes;
+- all published npm versions, dist-tags, dependency ranges, publication timestamps, npm `gitHead` commit metadata when present, tarball URLs, and integrity hashes;
 - the package manifest at every Git tag, when the configured package directory exists at that tag;
 - the package manifest from the current default branch;
 - a conservative npm-version-to-tag match based on exact equality between the npm version and the tagged package manifest version.
@@ -23,14 +23,15 @@ All repository tags are retained, but a tag is considered a package tag only whe
 - In a repository with multiple configured package sources, a conventional version tag is accepted only when the package manifest fetched from that tag has both the exact configured package name and the same version as the tag. This allows a root package in a monorepo (for example, `@geastack/cli`) to retain its generic tags without assigning them to sibling packages.
 - A tag belonging to another package in the same monorepo remains in the inventory but has `package_tag_version: null` and is excluded from that package's npm matching.
 
-For each published npm version, `source_match` reports two independent pieces of evidence:
+For each published npm version, `source_match` reports three independent pieces of evidence:
 
 - `package_tag_match`: whether the package's own tag name encodes the exact npm version;
-- `manifest_version_match`: whether the manifest at one of that package's own tags declares the exact npm version.
+- `manifest_version_match`: whether the manifest at one of that package's own tags declares the exact npm version;
+- `git_head_match`: whether npm's `gitHead` commit SHA matches a package-specific tag whose manifest declares the exact npm version. The result also retains the raw normalized `git_head` SHA when npm provides one.
 
-Each evidence item has `matched`, `ambiguous`, or `unmatched` status. Multiple package tags with the same manifest version remain ambiguous for manifest matching, even if one tag name exactly encodes the npm version. The two results must not be collapsed into a single provenance claim.
+Each match item has `matched`, `ambiguous`, or `unmatched` status. If npm omits `gitHead`, the git-head match is `unavailable`. Multiple package tags with the same manifest version remain ambiguous for manifest matching, even if one tag name exactly encodes the npm version. The two results must not be collapsed into a single provenance claim.
 
-This is a source-correlation hint, not proof that the npm tarball was built from the matching commit. The tarball integrity remains the immutable identity of the published artifact. Establishing exact artifact provenance requires release-pipeline metadata or reproducible artifact comparison.
+A matching npm `gitHead` is stronger source-revision evidence than a version/tag-name match, but it is still registry-supplied metadata and does not prove that the npm tarball was built from that commit. The tarball integrity remains the immutable identity of the published artifact. Establishing exact artifact provenance requires trusted release-pipeline attestations or reproducible artifact comparison. A missing or unmatched `gitHead` must remain explicit; do not infer a commit from a version number alone.
 
 A tag without a package manifest is retained with `package_manifest: null` and `package_manifest_error: "not_found"`. A missing default-branch manifest is handled similarly. Other HTTP errors abort collection instead of silently creating an incomplete snapshot.
 
