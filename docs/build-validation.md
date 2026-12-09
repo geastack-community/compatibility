@@ -141,11 +141,11 @@ Core and Engine remain `not_run` in this exact source-checkout stage because its
 Run with a fresh workspace:
 
 ~~~sh
-npm run validate-source-builds -- \\
-  --solution data/solutions/latest-engine.json \\
-  --snapshot data/snapshots/latest.json \\
-  --plan config/source-build-validation.json \\
-  --workspace data/source-validation/latest-engine-v1 \\
+npm run validate-source-builds -- \
+  --solution data/solutions/latest-engine.json \
+  --snapshot data/snapshots/latest.json \
+  --plan config/source-build-validation.json \
+  --workspace data/source-validation/latest-engine-v1 \
   --output data/source-validation/latest-engine-v1.json
 ~~~
 
@@ -180,28 +180,28 @@ The plan limits the native compile pool to two jobs by setting `GEA_WEB_JOBS=2`.
 First solve the complete CLI dependency closure from the latest collected snapshot:
 
 ~~~sh
-npm run solve -- \\
-  --roots @geastack/cli@^0.1.128 \\
-  --input data/graphs/latest.json \\
+npm run solve -- \
+  --roots @geastack/cli@^0.1.128 \
+  --input data/graphs/latest.json \
   --output data/solutions/latest-wasm.json
 ~~~
 
 Acquire and verify every selected internal and external npm artifact:
 
 ~~~sh
-npm run acquire-artifacts -- \\
-  --solution data/solutions/latest-wasm.json \\
+npm run acquire-artifacts -- \
+  --solution data/solutions/latest-wasm.json \
   --output data/artifacts/latest-wasm
 ~~~
 
 Then run the consumer build fixture:
 
 ~~~sh
-npm run validate-integration -- \\
-  --solution data/solutions/latest-wasm.json \\
-  --artifacts data/artifacts/latest-wasm.json \\
-  --plan config/native-consumer-validation.json \\
-  --workspace data/integration-validation/latest-wasm-v1 \\
+npm run validate-integration -- \
+  --solution data/solutions/latest-wasm.json \
+  --artifacts data/artifacts/latest-wasm.json \
+  --plan config/native-consumer-validation.json \
+  --workspace data/integration-validation/latest-wasm-v1 \
   --output data/integration-validation/latest-wasm-v1.json
 ~~~
 
