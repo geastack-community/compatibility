@@ -12,11 +12,11 @@ const REGISTRY_HOST = "registry.npmjs.org";
 
 function packageSegments(name) {
   if (typeof name !== "string" || !/^(?:@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/i.test(name)) {
-    throw new TypeError(`Invalid npm package name: ${name}`);
+    throw new TypeError("Invalid npm package name: " + name);
   }
   const segments = name.split("/");
   if (segments.some((segment) => segment === "." || segment === "..")) {
-    throw new TypeError(`Invalid npm package path: ${name}`);
+    throw new TypeError("Invalid npm package path: " + name);
   }
   return segments;
 }
@@ -38,8 +38,8 @@ function validateTarballUrl(value) {
 function validateManifest(manifest, selected) {
   if (manifest?.name !== selected.package || manifest?.version !== selected.version) {
     throw new Error(
-      `Tarball manifest identity mismatch: expected ${selected.package}@${selected.version}, ` +
-      `received ${manifest?.name ?? "<missing>"}@${manifest?.version ?? "<missing>"}`
+      "Tarball manifest identity mismatch: expected " + selected.package + "@" + selected.version +
+      ", received " + (manifest?.name ?? "<missing>") + "@" + (manifest?.version ?? "<missing>")
     );
   }
 }
@@ -60,14 +60,14 @@ export async function acquireSelectedArtifacts(solution, options = {}) {
   )) {
     const segments = packageSegments(selected.package);
     if (typeof selected.version !== "string" || !selected.dist?.tarball || !selected.dist?.integrity) {
-      throw new Error(`Missing exact tarball metadata for ${selected.package}@${selected.version}`);
+      throw new Error("Missing exact tarball metadata for " + selected.package + "@" + selected.version);
     }
     const url = validateTarballUrl(selected.dist.tarball);
     const response = await fetchImpl(url, { redirect: "follow" });
-    if (!response.ok) throw new Error(`Tarball download failed for ${selected.package}@${selected.version}: HTTP ${response.status}`);
+    if (!response.ok) throw new Error("Tarball download failed for " + selected.package + "@" + selected.version + ": HTTP " + response.status);
     const finalUrl = new URL(response.url || url);
     if (finalUrl.protocol !== "https:" || finalUrl.hostname !== REGISTRY_HOST) {
-      throw new Error(`Tarball redirect left registry.npmjs.org for ${selected.package}@${selected.version}`);
+      throw new Error("Tarball redirect left registry.npmjs.org for " + selected.package + "@" + selected.version);
     }
     const bytes = Buffer.from(await response.arrayBuffer());
     const verified = verifyTarballIntegrity(bytes, selected.dist.integrity);
@@ -75,7 +75,7 @@ export async function acquireSelectedArtifacts(solution, options = {}) {
     const target = join(outputRoot, ...segments);
     const relative = target.slice(outputRoot.length);
     if (relative.startsWith(sep + "..") || relative === sep) {
-      throw new Error(`Unsafe artifact output path for ${selected.package}`);
+      throw new Error("Unsafe artifact output path for " + selected.package);
     }
     const staging = await mkdtemp(join(outputRoot, ".acquire-"));
     try {
@@ -88,7 +88,7 @@ export async function acquireSelectedArtifacts(solution, options = {}) {
       const verbose = await execFile("tar", ["-tvzf", archive], { maxBuffer: 16 * 1024 * 1024 });
       for (const line of verbose.stdout.split(/\r?\n/).filter(Boolean)) {
         if (line[0] !== "-" && line[0] !== "d") {
-          throw new Error(`Unsupported link or special file in npm tarball: ${line}`);
+          throw new Error("Unsupported link or special file in npm tarball: " + line);
         }
       }
       await execFile("tar", [
@@ -125,7 +125,10 @@ export async function acquireSelectedArtifacts(solution, options = {}) {
 
   const external = await acquireExternalArtifacts(solution, {
     outputDir: outputRoot,
-    fetchImpl
+    fetchImpl,
+    platform: options.platform,
+    arch: options.arch,
+    libc: options.libc
   });
 
   return {
@@ -133,8 +136,10 @@ export async function acquireSelectedArtifacts(solution, options = {}) {
     status: "artifacts_acquired",
     solution_sha256: createHash("sha256").update(JSON.stringify(solution)).digest("hex"),
     output_root: outputRoot,
+    external_platform: external.platform,
     packages,
     external_packages: external.packages,
-    external_unresolved: external.unresolved
+    external_unresolved: external.unresolved,
+    external_skipped: external.skipped
   };
 }
