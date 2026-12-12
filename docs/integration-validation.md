@@ -19,7 +19,7 @@ The validator creates a dedicated consumer workspace, copies the exact SHA-2 int
 
 A plan has `schema_version: 1`, a `files` object mapping safe relative paths to literal file contents, a `typescript_projects` array of workspace-relative tsconfig paths, and a `runtime_commands` array. Commands have an executable and string argv; `node` resolves to the current Node executable. They run from the workspace root unless a relative `cwd` is supplied.
 
-All selected internal artifacts and all verified external artifacts are copied into the consumer's `node_modules`. The validator rejects missing/mismatched selected internal artifacts and artifact paths outside their declared artifact roots.
+All selected internal artifacts and all verified external artifacts are copied into the consumer's `node_modules`. External `optionalDependencies` are selected for the acquisition host's OS, CPU, and detectable libc; incompatible optional packages are omitted and recorded in `skipped_optional_dependencies`. The report includes `external_platform` so the host-specific closure is explicit. This is not cross-target dependency selection. The validator rejects missing/mismatched selected internal artifacts and artifact paths outside their declared artifact roots.
 
 ## Initial GeaStack integration fixture
 
