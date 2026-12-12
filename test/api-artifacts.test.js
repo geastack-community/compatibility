@@ -323,6 +323,31 @@ test("resolves only optional dependencies compatible with the selected host plat
 });
 
 test("honors negated npm os and cpu selectors for optional dependencies", async () => {
+  const packuments = {
+    "portable-package": {
+      versions: {
+        "1.0.0": {
+          optionalDependencies: { "excluded-binding": "1.0.0" },
+          dist: {
+            tarball: "https://registry.npmjs.org/portable-package/-/portable-package-1.0.0.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    },
+    "excluded-binding": {
+      versions: {
+        "1.0.0": {
+          os: ["!linux"],
+          cpu: ["!x64"],
+          dist: {
+            tarball: "https://registry.npmjs.org/excluded-binding/-/excluded-binding-1.0.0.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    }
+  };
   const solution = {
     external_dependencies: [{
       from: { package: "consumer", version: "1.0.0" },
@@ -332,19 +357,9 @@ test("honors negated npm os and cpu selectors for optional dependencies", async 
   const result = await resolveExternalPackages(solution, {
     platform: "linux",
     arch: "x64",
-    fetchImpl: async () => ({
+    fetchImpl: async (url) => ({
       ok: true,
-      json: async () => ({
-        versions: {
-          "1.0.0": {
-            optionalDependencies: { "excluded-binding": "1.0.0" },
-            dist: {
-              tarball: "https://registry.npmjs.org/portable-package/-/portable-package-1.0.0.tgz",
-              integrity: "sha512-YWJj"
-            }
-          }
-        }
-      })
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
     })
   });
   assert.equal(result.packages[0].package, "portable-package");
