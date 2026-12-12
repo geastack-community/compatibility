@@ -24,7 +24,7 @@ function normalizePlatform(options = {}) {
   let libc = options.libc;
   if (libc === undefined && os === "linux") {
     try {
-      libc = process.report?.getReport?.().header?.glibcVersionRuntime ? "glibc" : undefined;
+      libc = process.report?.getReport?.().header?.glibcVersionRuntime ? "glibc" : "musl";
     } catch {
       libc = undefined;
     }
