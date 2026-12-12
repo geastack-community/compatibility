@@ -104,6 +104,8 @@ async function acquireArtifacts() {
   console.log(`Artifact acquisition status: ${result.status}`);
   console.log(`Verified internal packages: ${result.packages.length}`);
   console.log(`Verified external packages: ${result.external_packages?.length ?? 0}`);
+  console.log(`External host platform: ${JSON.stringify(result.external_platform ?? null)}`);
+  console.log(`Skipped platform-specific optional packages: ${result.external_skipped?.length ?? 0}`);
   console.log(`Unresolved external packages: ${result.external_unresolved?.length ?? 0}`);
   console.log(`Artifact root: ${result.output_root}`);
   console.log(`Artifact manifest: ${manifestPath}`);
