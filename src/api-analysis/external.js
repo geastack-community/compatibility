@@ -4,8 +4,8 @@ import { promisify } from "node:util";
 import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { validateArchiveEntries, verifyTarballIntegrity } from "./artifact-security.js";
-const execFile = promisify(execFileCallback);
 
+const execFile = promisify(execFileCallback);
 const REGISTRY = "https://registry.npmjs.org/";
 
 function compareText(left, right) {
@@ -18,31 +18,71 @@ function validPackageName(name) {
     !name.split("/").some((part) => part === "." || part === "..");
 }
 
+function normalizePlatform(options = {}) {
+  const os = options.platform ?? process.platform;
+  const cpu = options.arch ?? process.arch;
+  let libc = options.libc;
+  if (libc === undefined && os === "linux") {
+    try {
+      libc = process.report?.getReport?.().header?.glibcVersionRuntime ? "glibc" : undefined;
+    } catch {
+      libc = undefined;
+    }
+  }
+  return { os, cpu, libc: libc ?? null };
+}
+
+function matchesPlatformField(value, current) {
+  if (value === undefined || value === null) return true;
+  if (typeof current !== "string" || current.length === 0) return true;
+  const entries = (Array.isArray(value) ? value : [value])
+    .filter((item) => typeof item === "string" && item.length > 0);
+  if (entries.length === 0) return true;
+  const excluded = entries.filter((item) => item.startsWith("!")).map((item) => item.slice(1));
+  if (excluded.includes(current)) return false;
+  const included = entries.filter((item) => !item.startsWith("!"));
+  return included.length === 0 || included.includes(current);
+}
+
+function manifestSupportsPlatform(manifest, platform) {
+  return matchesPlatformField(manifest?.os, platform.os) &&
+    matchesPlatformField(manifest?.cpu, platform.cpu) &&
+    matchesPlatformField(manifest?.libc, platform.libc);
+}
+
 function addConstraint(constraints, name, range, from, kind) {
   const items = constraints.get(name) ?? [];
   if (!items.some((item) => item.range === range &&
-    item.from.package === from.package && item.from.version === from.version)) {
+    item.from.package === from.package && item.from.version === from.version &&
+    item.kind === kind)) {
     items.push({ range, from: { ...from }, kind });
     items.sort((a, b) => compareText(a.range, b.range) ||
       compareText(a.from.package, b.from.package) ||
-      compareText(a.from.version, b.from.version));
+      compareText(a.from.version, b.from.version) ||
+      compareText(a.kind, b.kind));
     constraints.set(name, items);
   }
 }
 
 /**
- * Resolve the runtime/required-peer closure of solver-reported external npm
- * dependencies. Resolution is conservative: one exact version must satisfy
- * every observed range for a package name. npm's nested multi-version install
- * strategy is intentionally not emulated in v1; conflicts remain unresolved.
+ * Resolve runtime, required-peer, and host-compatible optional npm dependencies.
+ * One exact version must satisfy every observed range for a package name. This
+ * does not emulate npm's nested multi-version installation strategy.
+ *
+ * Optional dependencies are selected only when their published manifest allows
+ * the requested host OS/CPU/libc. Platform-incompatible optional packages are
+ * recorded as skipped rather than treated as missing required dependencies.
  */
 export async function resolveExternalPackages(solution, options = {}) {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   if (typeof fetchImpl !== "function") throw new TypeError("A Fetch API implementation is required");
 
+  const platform = normalizePlatform(options);
   const constraints = new Map();
   const internal = new Map((solution.selected ?? []).map((item) => [item.package, item.version]));
   const unresolved = new Map();
+  const skipped = new Map();
+
   for (const item of solution.external_dependencies ?? []) {
     const dependency = item.dependency;
     if (!dependency || !validPackageName(dependency.name) ||
@@ -58,12 +98,17 @@ export async function resolveExternalPackages(solution, options = {}) {
     }
     if (internal.has(dependency.name)) {
       if (satisfiesRange(internal.get(dependency.name), dependency.range) !== true) {
-        unresolved.set(dependency.name, {
+        const record = {
           package: dependency.name,
           status: "selected_internal_version_conflict",
           selected_version: internal.get(dependency.name),
           constraints: [{ range: dependency.range, from: item.from }]
-        });
+        };
+        if (dependency.kind === "optional") {
+          skipped.set(dependency.name, { ...record, status: "optional_internal_version_conflict" });
+        } else {
+          unresolved.set(dependency.name, record);
+        }
       }
       continue;
     }
@@ -79,7 +124,7 @@ export async function resolveExternalPackages(solution, options = {}) {
       const url = new URL(encodeURIComponent(name), REGISTRY);
       metadataCache.set(name, (async () => {
         const response = await fetchImpl(url, { headers: { accept: "application/vnd.npm.install-v1+json" } });
-        if (!response.ok) throw new Error(`npm metadata request failed for ${name}: HTTP ${response.status}`);
+        if (!response.ok) throw new Error("npm metadata request failed for " + name + ": HTTP " + response.status);
         return response.json();
       })());
     }
@@ -101,25 +146,49 @@ export async function resolveExternalPackages(solution, options = {}) {
       }
       continue;
     }
+
     try {
       const metadata = await packument(name);
       const versions = Object.keys(metadata.versions ?? {});
-      const candidates = sortVersions(versions).reverse().filter((version) => {
+      const rangeCandidates = sortVersions(versions).reverse().filter((version) => {
         const candidate = metadata.versions[version];
         return required.every((item) => satisfiesRange(version, item.range) === true) &&
           typeof candidate?.dist?.tarball === "string" &&
           typeof candidate?.dist?.integrity === "string";
       });
+      const candidates = rangeCandidates.filter((version) =>
+        manifestSupportsPlatform(metadata.versions[version], platform)
+      );
       const version = candidates[0];
       const manifest = version ? metadata.versions[version] : null;
+
       if (!version || !manifest?.dist?.tarball || !manifest?.dist?.integrity) {
-        unresolved.set(name, {
-          package: name,
-          status: "no_matching_verified_version",
-          constraints: required
-        });
+        if (rangeCandidates.length > 0 && required.every((item) => item.kind === "optional")) {
+          skipped.set(name, {
+            package: name,
+            status: "optional_platform_incompatible",
+            platform,
+            available_versions: rangeCandidates,
+            constraints: required
+          });
+        } else if (rangeCandidates.length > 0) {
+          unresolved.set(name, {
+            package: name,
+            status: "platform_incompatible",
+            platform,
+            available_versions: rangeCandidates,
+            constraints: required
+          });
+        } else {
+          unresolved.set(name, {
+            package: name,
+            status: "no_matching_verified_version",
+            constraints: required
+          });
+        }
         continue;
       }
+
       const record = {
         package: name,
         version,
@@ -128,36 +197,57 @@ export async function resolveExternalPackages(solution, options = {}) {
           integrity: manifest.dist.integrity
         },
         dependencies: manifest.dependencies ?? {},
+        optional_dependencies: manifest.optionalDependencies ?? {},
         peer_dependencies: manifest.peerDependencies ?? {},
         peer_dependencies_meta: manifest.peerDependenciesMeta ?? {},
+        platform: {
+          os: manifest.os ?? null,
+          cpu: manifest.cpu ?? null,
+          libc: manifest.libc ?? null
+        },
         resolved_from: required
       };
       selected.set(name, record);
 
-      const childDependencies = [
-        ...Object.entries(record.dependencies).map(([child, range]) => [child, range, "runtime"]),
-        ...Object.entries(record.peer_dependencies)
-          .filter(([child]) => record.peer_dependencies_meta[child]?.optional !== true)
-          .map(([child, range]) => [child, range, "peer"])
-      ];
-      for (const [child, range, kind] of childDependencies) {
+      const childDependencies = new Map();
+      for (const [child, range] of Object.entries(record.dependencies)) {
+        childDependencies.set(child, { range, kind: "runtime" });
+      }
+      for (const [child, range] of Object.entries(record.optional_dependencies)) {
+        childDependencies.set(child, { range, kind: "optional" });
+      }
+      for (const [child, range] of Object.entries(record.peer_dependencies)) {
+        if (record.peer_dependencies_meta[child]?.optional !== true &&
+          !childDependencies.has(child)) {
+          childDependencies.set(child, { range, kind: "peer" });
+        }
+      }
+
+      for (const [child, dependency] of childDependencies) {
+        const { range, kind } = dependency;
         if (!validPackageName(child) || typeof range !== "string") continue;
         if (internal.has(child)) {
           if (satisfiesRange(internal.get(child), range) !== true) {
-            unresolved.set(child, {
+            const conflict = {
               package: child,
               status: "selected_internal_version_conflict",
               selected_version: internal.get(child),
               constraints: [{ range, from: { package: name, version } }]
-            });
+            };
+            if (kind === "optional") {
+              skipped.set(child, { ...conflict, status: "optional_internal_version_conflict" });
+            } else {
+              unresolved.set(child, conflict);
+            }
           }
           continue;
         }
         const before = constraints.get(child)?.length ?? 0;
         addConstraint(constraints, child, range, { package: name, version }, kind);
         const after = constraints.get(child)?.length ?? 0;
-        if (after > before && !selected.has(child)) pending.add(child);
-        else if (after > before && selected.has(child) &&
+        if (after > before && !selected.has(child)) {
+          pending.add(child);
+        } else if (after > before && selected.has(child) &&
           !constraints.get(child).every((item) => satisfiesRange(selected.get(child).version, item.range) === true)) {
           unresolved.set(child, {
             package: child,
@@ -177,15 +267,22 @@ export async function resolveExternalPackages(solution, options = {}) {
   }
 
   return {
+    platform,
     packages: [...selected.values()].sort((a, b) => compareText(a.package, b.package)),
-    unresolved: [...unresolved.values()].sort((a, b) => compareText(a.package, b.package))
+    unresolved: [...unresolved.values()].sort((a, b) => compareText(a.package, b.package)),
+    skipped: [...skipped.values()].sort((a, b) => compareText(a.package, b.package))
   };
 }
 
 export async function acquireExternalArtifacts(solution, options = {}) {
   const outputRoot = resolve(options.outputDir);
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  const resolved = await resolveExternalPackages(solution, { fetchImpl });
+  const resolved = await resolveExternalPackages(solution, {
+    fetchImpl,
+    platform: options.platform,
+    arch: options.arch,
+    libc: options.libc
+  });
   const acquired = [];
   const failures = [...resolved.unresolved];
   for (const selected of resolved.packages) {
@@ -239,6 +336,9 @@ export async function acquireExternalArtifacts(solution, options = {}) {
       if (manifest.name !== selected.package || manifest.version !== selected.version) {
         throw new Error("Tarball manifest identity mismatch for " + selected.package + "@" + selected.version);
       }
+      if (!manifestSupportsPlatform(manifest, resolved.platform)) {
+        throw new Error("Downloaded optional package manifest does not support the selected host platform: " + selected.package);
+      }
       await mkdir(join(target, ".."), { recursive: true });
       await rm(target, { recursive: true, force: true });
       await rename(extracted, target);
@@ -250,7 +350,8 @@ export async function acquireExternalArtifacts(solution, options = {}) {
         package: selected.package, version: selected.version, path: target,
         integrity: selected.dist.integrity, verified_integrity: verified,
         tarball_url: url.href, manifest_name: manifest.name,
-        manifest_version: manifest.version, dependency_kind: "external"
+        manifest_version: manifest.version, dependency_kind: "external",
+        platform: resolved.platform
       });
     } catch (error) {
       failures.push({ package: selected.package, status: "extraction_failed", message: error.message });
@@ -259,8 +360,10 @@ export async function acquireExternalArtifacts(solution, options = {}) {
     }
   }
   return {
+    platform: resolved.platform,
     packages: acquired,
-    unresolved: failures.sort((a, b) => compareText(a.package, b.package))
+    unresolved: failures.sort((a, b) => compareText(a.package, b.package)),
+    skipped: resolved.skipped
   };
 }
 
