@@ -269,6 +269,8 @@ export async function validateIntegration({ solution, artifacts, plan, workspace
       schema_version: 1, status: "not_run", validator: "artifact-integration",
       reason: "TypeScript is not installed in the compatibility project",
       workspace: materialized.workspace, packages: [...materialized.internal, ...materialized.external],
+      external_platform: artifacts.external_platform ?? null,
+      skipped_optional_dependencies: artifacts.external_skipped ?? [],
       typescript_projects: [], runtime_commands: []
     };
   }
@@ -307,6 +309,8 @@ export async function validateIntegration({ solution, artifacts, plan, workspace
     solution_sha256: solutionSha256,
     workspace: materialized.workspace,
     packages: [...materialized.internal, ...materialized.external],
+    external_platform: artifacts.external_platform ?? null,
+    skipped_optional_dependencies: artifacts.external_skipped ?? [],
     unresolved_external_dependencies: artifacts.external_unresolved ?? [],
     typescript_projects: projects,
     runtime_commands: runtimeCommands,
