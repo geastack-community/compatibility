@@ -184,3 +184,21 @@ test("rejects invalid inherited runtime environment names", async (t) => {
   assert.equal(result.runtime_commands[0].status, "failed");
   assert.match(result.runtime_commands[0].message, /inherit_env/);
 });
+
+
+test("preserves host platform and skipped optional dependency evidence in integration reports", async (t) => {
+  const { root, solution, artifacts } = await fixture(t);
+  artifacts.external_platform = { os: "linux", cpu: "x64", libc: "glibc" };
+  artifacts.external_skipped = [{
+    package: "@rolldown/binding-darwin-arm64",
+    status: "optional_platform_incompatible"
+  }];
+  const result = await validateIntegration({
+    solution,
+    artifacts,
+    workspaceDir: join(root, "workspace"),
+    plan: { schema_version: 1, files: {}, typescript_projects: [], runtime_commands: [] }
+  });
+  assert.deepEqual(result.external_platform, artifacts.external_platform);
+  assert.deepEqual(result.skipped_optional_dependencies, artifacts.external_skipped);
+});
