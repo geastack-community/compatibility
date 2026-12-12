@@ -240,3 +240,113 @@ test("downloads and verifies external npm artifacts into a separate artifact tre
     await rm(root, { recursive: true, force: true });
   }
 });
+
+
+test("resolves only optional dependencies compatible with the selected host platform", async () => {
+  const packuments = {
+    rolldown: {
+      versions: {
+        "1.3.4": {
+          optionalDependencies: {
+            "host-binding": "1.3.4",
+            "other-os-binding": "1.3.4",
+            "other-cpu-binding": "1.3.4"
+          },
+          dist: {
+            tarball: "https://registry.npmjs.org/rolldown/-/rolldown-1.3.4.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    },
+    "host-binding": {
+      versions: {
+        "1.3.4": {
+          os: ["linux"],
+          cpu: ["x64"],
+          libc: ["glibc"],
+          dist: {
+            tarball: "https://registry.npmjs.org/host-binding/-/host-binding-1.3.4.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    },
+    "other-os-binding": {
+      versions: {
+        "1.3.4": {
+          os: ["darwin"],
+          cpu: ["arm64"],
+          dist: {
+            tarball: "https://registry.npmjs.org/other-os-binding/-/other-os-binding-1.3.4.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    },
+    "other-cpu-binding": {
+      versions: {
+        "1.3.4": {
+          os: ["linux"],
+          cpu: ["arm64"],
+          dist: {
+            tarball: "https://registry.npmjs.org/other-cpu-binding/-/other-cpu-binding-1.3.4.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    }
+  };
+  const solution = {
+    external_dependencies: [{
+      from: { package: "consumer", version: "1.0.0" },
+      dependency: { name: "rolldown", range: "1.3.4", kind: "runtime" }
+    }]
+  };
+  const result = await resolveExternalPackages(solution, {
+    platform: "linux",
+    arch: "x64",
+    libc: "glibc",
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+
+  assert.deepEqual(result.platform, { os: "linux", cpu: "x64", libc: "glibc" });
+  assert.deepEqual(result.packages.map((item) => item.package), ["host-binding", "rolldown"]);
+  assert.deepEqual(result.skipped.map((item) => [item.package, item.status]), [
+    ["other-cpu-binding", "optional_platform_incompatible"],
+    ["other-os-binding", "optional_platform_incompatible"]
+  ]);
+  assert.deepEqual(result.unresolved, []);
+});
+
+test("honors negated npm os and cpu selectors for optional dependencies", async () => {
+  const solution = {
+    external_dependencies: [{
+      from: { package: "consumer", version: "1.0.0" },
+      dependency: { name: "portable-package", range: "1.0.0", kind: "runtime" }
+    }]
+  };
+  const result = await resolveExternalPackages(solution, {
+    platform: "linux",
+    arch: "x64",
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        versions: {
+          "1.0.0": {
+            optionalDependencies: { "excluded-binding": "1.0.0" },
+            dist: {
+              tarball: "https://registry.npmjs.org/portable-package/-/portable-package-1.0.0.tgz",
+              integrity: "sha512-YWJj"
+            }
+          }
+        }
+      })
+    })
+  });
+  assert.equal(result.packages[0].package, "portable-package");
+  assert.equal(result.skipped[0].package, "excluded-binding");
+});
