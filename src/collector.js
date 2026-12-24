@@ -19,16 +19,27 @@ function parseLinkHeader(value) {
 }
 
 async function request(url, { headers = {}, fetchImpl = fetch } = {}) {
-  const response = await fetchImpl(url, {
-    headers: { "user-agent": "geastack-community-compatibility/0.1", ...headers },
-    signal: AbortSignal.timeout(30_000)
-  });
-  if (!response.ok) {
-    const error = new Error(`HTTP ${response.status} for ${url}`);
-    error.status = response.status;
-    throw error;
+  const maxAttempts = 4;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const response = await fetchImpl(url, {
+      headers: { "user-agent": "geastack-community-compatibility/0.1", ...headers },
+      signal: AbortSignal.timeout(30_000)
+    });
+    if (response.ok) return response;
+    const retryable = response.status === 429 || response.status === 500 ||
+      response.status === 502 || response.status === 503 || response.status === 504;
+    if (!retryable || attempt === maxAttempts) {
+      const error = new Error(`HTTP ${response.status} for ${url}`);
+      error.status = response.status;
+      throw error;
+    }
+    const retryAfter = Number(response.headers.get("retry-after"));
+    const delay = Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.min(retryAfter * 1000, 30_000)
+      : Math.min(1000 * 2 ** (attempt - 1), 8000);
+    await new Promise((resolve) => setTimeout(resolve, delay));
   }
-  return response;
+  throw new Error(`Request failed after retries: ${url}`);
 }
 
 async function fetchJson(url, options) {
@@ -228,7 +239,7 @@ export async function collectSources({
       try {
         packageManifest = normalizeManifest(JSON.parse(await fetchText(
           rawManifestUrl(repository, tag.name, packageDirectory),
-          { fetchImpl }
+          { fetchImpl, headers: authHeaders }
         )));
       } catch (error) {
         if (error.status === 404) manifestError = "not_found";
@@ -267,7 +278,7 @@ export async function collectSources({
     try {
       currentManifest = normalizeManifest(JSON.parse(await fetchText(
         rawManifestUrl(repository, repositoryInfo.default_branch, packageDirectory),
-        { fetchImpl }
+        { fetchImpl, headers: authHeaders }
       )));
     } catch (error) {
       if (error.status === 404) currentManifestError = "not_found";
