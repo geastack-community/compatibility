@@ -138,11 +138,43 @@ export async function resolveExternalPackages(solution, options = {}) {
     const existing = selected.get(name);
     if (existing) {
       if (!required.every((item) => satisfiesRange(existing.version, item.range) === true)) {
-        unresolved.set(name, {
-          package: name,
-          status: "conflicting_ranges",
-          constraints: required
-        });
+        // A package may be selected before every parent has been visited.
+        // Re-select it once newly discovered constraints arrive instead of
+        // reporting a conflict against a version chosen from an incomplete set.
+        try {
+          const metadata = await packument(name);
+          const candidates = sortVersions(Object.keys(metadata.versions ?? {})).reverse().filter((candidate) => {
+            const manifest = metadata.versions[candidate];
+            return required.every((item) => satisfiesRange(candidate, item.range) === true) &&
+              manifestSupportsPlatform(manifest, platform) &&
+              typeof manifest?.dist?.tarball === "string" &&
+              typeof manifest?.dist?.integrity === "string";
+          });
+          const replacementVersion = candidates[0];
+          if (replacementVersion) {
+            const manifest = metadata.versions[replacementVersion];
+            selected.set(name, {
+              ...existing,
+              version: replacementVersion,
+              dist: { tarball: manifest.dist.tarball, integrity: manifest.dist.integrity },
+              dependencies: manifest.dependencies ?? {},
+              optional_dependencies: manifest.optionalDependencies ?? {},
+              peer_dependencies: manifest.peerDependencies ?? {},
+              peer_dependencies_meta: manifest.peerDependenciesMeta ?? {},
+              platform: { os: manifest.os ?? null, cpu: manifest.cpu ?? null, libc: manifest.libc ?? null },
+              resolved_from: required
+            });
+            unresolved.delete(name);
+          } else {
+            unresolved.set(name, { package: name, status: "conflicting_ranges", constraints: required });
+          }
+        } catch (error) {
+          unresolved.set(name, {
+            package: name, status: "metadata_unavailable",
+            message: error instanceof Error ? error.message : String(error),
+            constraints: required
+          });
+        }
       }
       continue;
     }
@@ -354,7 +386,19 @@ export async function acquireExternalArtifacts(solution, options = {}) {
         platform: resolved.platform
       });
     } catch (error) {
-      failures.push({ package: selected.package, status: "extraction_failed", message: error.message });
+      const optionalOnly = selected.resolved_from?.length > 0 &&
+        selected.resolved_from.every((constraint) => constraint.kind === "optional");
+      if (optionalOnly && /does not support the selected host platform/.test(error.message)) {
+        resolved.skipped.push({
+          package: selected.package,
+          status: "optional_platform_incompatible",
+          platform: resolved.platform,
+          available_versions: [selected.version],
+          constraints: selected.resolved_from
+        });
+      } else {
+        failures.push({ package: selected.package, status: "extraction_failed", message: error.message });
+      }
     } finally {
       await rm(staging, { recursive: true, force: true });
     }
