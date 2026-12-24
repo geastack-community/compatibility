@@ -50,6 +50,22 @@ function manifestSupportsPlatform(manifest, platform) {
     matchesPlatformField(manifest?.libc, platform.libc);
 }
 
+function childDependencies(record) {
+  const dependencies = new Map();
+  for (const [name, range] of Object.entries(record.dependencies ?? {})) {
+    dependencies.set(name, { range, kind: "runtime" });
+  }
+  for (const [name, range] of Object.entries(record.optional_dependencies ?? {})) {
+    dependencies.set(name, { range, kind: "optional" });
+  }
+  for (const [name, range] of Object.entries(record.peer_dependencies ?? {})) {
+    if (record.peer_dependencies_meta?.[name]?.optional !== true && !dependencies.has(name)) {
+      dependencies.set(name, { range, kind: "peer" });
+    }
+  }
+  return dependencies;
+}
+
 function addConstraint(constraints, name, range, from, kind) {
   const items = constraints.get(name) ?? [];
   if (!items.some((item) => item.range === range &&
@@ -153,7 +169,7 @@ export async function resolveExternalPackages(solution, options = {}) {
           const replacementVersion = candidates[0];
           if (replacementVersion) {
             const manifest = metadata.versions[replacementVersion];
-            selected.set(name, {
+            const replacement = {
               ...existing,
               version: replacementVersion,
               dist: { tarball: manifest.dist.tarball, integrity: manifest.dist.integrity },
@@ -163,8 +179,25 @@ export async function resolveExternalPackages(solution, options = {}) {
               peer_dependencies_meta: manifest.peerDependenciesMeta ?? {},
               platform: { os: manifest.os ?? null, cpu: manifest.cpu ?? null, libc: manifest.libc ?? null },
               resolved_from: required
-            });
+            };
+            selected.set(name, replacement);
             unresolved.delete(name);
+
+            // A replacement can have a different dependency set. Expand the
+            // replacement's edges as well; otherwise the selected package
+            // graph would describe the old version while artifacts contain
+            // the new one.
+            for (const [child, dependency] of childDependencies(replacement)) {
+              const { range, kind } = dependency;
+              if (!validPackageName(child) || typeof range !== "string" || internal.has(child)) continue;
+              const before = constraints.get(child)?.length ?? 0;
+              addConstraint(constraints, child, range, { package: name, version: replacementVersion }, kind);
+              const after = constraints.get(child)?.length ?? 0;
+              if (after > before) {
+                pending.add(child);
+                unresolved.delete(child);
+              }
+            }
           } else {
             unresolved.set(name, { package: name, status: "conflicting_ranges", constraints: required });
           }
@@ -241,21 +274,7 @@ export async function resolveExternalPackages(solution, options = {}) {
       };
       selected.set(name, record);
 
-      const childDependencies = new Map();
-      for (const [child, range] of Object.entries(record.dependencies)) {
-        childDependencies.set(child, { range, kind: "runtime" });
-      }
-      for (const [child, range] of Object.entries(record.optional_dependencies)) {
-        childDependencies.set(child, { range, kind: "optional" });
-      }
-      for (const [child, range] of Object.entries(record.peer_dependencies)) {
-        if (record.peer_dependencies_meta[child]?.optional !== true &&
-          !childDependencies.has(child)) {
-          childDependencies.set(child, { range, kind: "peer" });
-        }
-      }
-
-      for (const [child, dependency] of childDependencies) {
+      for (const [child, dependency] of childDependencies(record)) {
         const { range, kind } = dependency;
         if (!validPackageName(child) || typeof range !== "string") continue;
         if (internal.has(child)) {
