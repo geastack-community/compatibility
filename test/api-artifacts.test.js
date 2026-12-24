@@ -527,5 +527,6 @@ test("expands dependencies from a replacement external package version", async (
   });
   assert.equal(result.packages.find((item) => item.package === "switchable")?.version, "1.0.0");
   assert.ok(result.packages.some((item) => item.package === "new-transitive"));
+  assert.ok(!result.packages.some((item) => item.package === "old-transitive"));
   assert.deepEqual(result.unresolved, []);
 });
