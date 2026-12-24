@@ -1,6 +1,9 @@
 name: Native WASM consumer validation
 
 on:
+  push:
+    branches:
+      - feat/platform-optional-dependencies
   workflow_dispatch:
 
 permissions:
