@@ -502,14 +502,14 @@ test("expands dependencies from a replacement external package version", async (
   });
   const packuments = {
     "a-parent": { versions: { "1.0.0": make("a-parent", "1.0.0", {
-      dependencies: { switchable: "1.0.0" }
+      dependencies: { switchable: "^1.0.0" }
     }) } },
     "z-parent": { versions: { "1.0.0": make("z-parent", "1.0.0", {
-      dependencies: { switchable: "2.0.0" }
+      dependencies: { switchable: "1.0.0" }
     }) } },
     switchable: { versions: {
-      "1.0.0": make("switchable", "1.0.0", { dependencies: { "old-transitive": "1.0.0" } }),
-      "2.0.0": make("switchable", "2.0.0", { dependencies: { "new-transitive": "1.0.0" } })
+      "1.0.0": make("switchable", "1.0.0", { dependencies: { "new-transitive": "1.0.0" } }),
+      "1.1.0": make("switchable", "1.1.0", { dependencies: { "old-transitive": "1.0.0" } })
     } },
     "old-transitive": { versions: { "1.0.0": make("old-transitive", "1.0.0") } },
     "new-transitive": { versions: { "1.0.0": make("new-transitive", "1.0.0") } }
@@ -525,7 +525,7 @@ test("expands dependencies from a replacement external package version", async (
       json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
     })
   });
-  assert.equal(result.packages.find((item) => item.package === "switchable")?.version, "2.0.0");
+  assert.equal(result.packages.find((item) => item.package === "switchable")?.version, "1.0.0");
   assert.ok(result.packages.some((item) => item.package === "new-transitive"));
   assert.deepEqual(result.unresolved, []);
 });
