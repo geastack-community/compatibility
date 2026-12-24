@@ -281,11 +281,11 @@ export async function resolveExternalPackages(solution, options = {}) {
           pending.add(child);
         } else if (after > before && selected.has(child) &&
           !constraints.get(child).every((item) => satisfiesRange(selected.get(child).version, item.range) === true)) {
-          unresolved.set(child, {
-            package: child,
-            status: "conflicting_ranges",
-            constraints: constraints.get(child)
-          });
+          // A newly discovered parent constraint can invalidate an earlier
+          // selection. Re-queue the package so it is resolved against the
+          // complete constraint set instead of prematurely marking it failed.
+          pending.add(child);
+          unresolved.delete(child);
         }
       }
     } catch (error) {
