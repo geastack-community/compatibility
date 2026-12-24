@@ -24,9 +24,9 @@ function normalizePlatform(options = {}) {
   let libc = options.libc;
   if (libc === undefined && os === "linux") {
     try {
-      libc = process.report?.getReport?.().header?.glibcVersionRuntime ? "glibc" : "musl";
+      if (process.report?.getReport?.().header?.glibcVersionRuntime) libc = "glibc";
     } catch {
-      libc = undefined;
+      // Keep libc unknown; do not infer musl from missing glibc metadata.
     }
   }
   return { os, cpu, libc: libc ?? null };
@@ -34,7 +34,7 @@ function normalizePlatform(options = {}) {
 
 function matchesPlatformField(value, current) {
   if (value === undefined || value === null) return true;
-  if (typeof current !== "string" || current.length === 0) return true;
+  if (typeof current !== "string" || current.length === 0) return false;
   const entries = (Array.isArray(value) ? value : [value])
     .filter((item) => typeof item === "string" && item.length > 0);
   if (entries.length === 0) return true;
