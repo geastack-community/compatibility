@@ -508,8 +508,8 @@ test("expands dependencies from a replacement external package version", async (
       dependencies: { switchable: "2.0.0" }
     }) } },
     switchable: { versions: {
-      "1.0.0": make("switchable", "1.0.0", { dependencies: { old-transitive: "1.0.0" } }),
-      "2.0.0": make("switchable", "2.0.0", { dependencies: { new-transitive: "1.0.0" } })
+      "1.0.0": make("switchable", "1.0.0", { dependencies: { "old-transitive": "1.0.0" } }),
+      "2.0.0": make("switchable", "2.0.0", { dependencies: { "new-transitive": "1.0.0" } })
     } },
     "old-transitive": { versions: { "1.0.0": make("old-transitive", "1.0.0") } },
     "new-transitive": { versions: { "1.0.0": make("new-transitive", "1.0.0") } }
