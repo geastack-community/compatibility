@@ -66,6 +66,40 @@ function childDependencies(record) {
   return dependencies;
 }
 
+function removeConstraintsFromParent(constraints, parent, version) {
+  const orphaned = [];
+  for (const [name, items] of constraints) {
+    const remaining = items.filter((item) =>
+      item.from.package !== parent || item.from.version !== version
+    );
+    if (remaining.length === items.length) continue;
+    if (remaining.length === 0) {
+      constraints.delete(name);
+      orphaned.push(name);
+    } else {
+      constraints.set(name, remaining);
+    }
+  }
+  return orphaned;
+}
+
+function pruneOrphanedPackages(names, constraints, selected, unresolved, skipped, pending) {
+  const queue = [...names];
+  const visited = new Set();
+  while (queue.length > 0) {
+    const name = queue.shift();
+    if (visited.has(name) || constraints.has(name)) continue;
+    visited.add(name);
+    pending.delete(name);
+    unresolved.delete(name);
+    skipped.delete(name);
+    const record = selected.get(name);
+    if (!record) continue;
+    selected.delete(name);
+    queue.push(...removeConstraintsFromParent(constraints, name, record.version));
+  }
+}
+
 function addConstraint(constraints, name, range, from, kind) {
   const items = constraints.get(name) ?? [];
   if (!items.some((item) => item.range === range &&
@@ -169,6 +203,9 @@ export async function resolveExternalPackages(solution, options = {}) {
           const replacementVersion = candidates[0];
           if (replacementVersion) {
             const manifest = metadata.versions[replacementVersion];
+            const orphaned = removeConstraintsFromParent(constraints, name, existing.version);
+            pruneOrphanedPackages(orphaned, constraints, selected, unresolved, skipped, pending);
+
             const replacement = {
               ...existing,
               version: replacementVersion,
