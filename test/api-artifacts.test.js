@@ -416,3 +416,77 @@ test("does not select libc-specific optional dependencies when host libc is unkn
     ["glibc-binding", "optional_platform_incompatible"]
   ]);
 });
+
+
+test("reselects an external package when a later parent adds a compatible exact constraint", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`,
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    "a-parent": { versions: { "1.0.0": make("a-parent", "1.0.0", { dependencies: { debug: "^4.3.1" } }) } },
+    "z-parent": { versions: { "1.0.0": make("z-parent", "1.0.0", { dependencies: { debug: "4.4.0" } }) } },
+    debug: { versions: {
+      "4.4.0": make("debug", "4.4.0"),
+      "4.4.3": make("debug", "4.4.3")
+    } }
+  };
+  const result = await resolveExternalPackages({
+    external_dependencies: [
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "a-parent", range: "1.0.0", kind: "runtime" } },
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "z-parent", range: "1.0.0", kind: "runtime" } }
+    ]
+  }, {
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.equal(result.packages.find((item) => item.package === "debug")?.version, "4.4.0");
+  assert.deepEqual(result.unresolved, []);
+});
+
+test("records a tarball-only platform mismatch as a skipped optional dependency", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-optional-platform-"));
+  try {
+    const packageRoot = join(root, "package");
+    const archive = join(root, "optional.tgz");
+    const outputRoot = join(root, "artifacts");
+    await mkdir(packageRoot);
+    await writeFile(join(packageRoot, "package.json"), JSON.stringify({
+      name: "optional-binding", version: "1.0.0", os: ["linux"], cpu: ["x64"], libc: ["musl"]
+    }));
+    await writeFile(join(packageRoot, "index.js"), "export {}\\n");
+    await execFile("tar", ["-czf", archive, "-C", root, "package"]);
+    const bytes = await readFile(archive);
+    const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
+    const tarball = "https://registry.npmjs.org/optional-binding/-/optional-binding-1.0.0.tgz";
+    const result = await acquireExternalArtifacts({
+      external_dependencies: [{
+        from: { package: "parent", version: "1.0.0" },
+        dependency: { name: "optional-binding", range: "1.0.0", kind: "optional" }
+      }]
+    }, {
+      outputDir: outputRoot,
+      platform: "linux",
+      arch: "x64",
+      libc: "glibc",
+      fetchImpl: async (url) => String(url).includes("/-/") ? ({
+        ok: true, status: 200, url: tarball,
+        arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+      }) : ({
+        ok: true,
+        json: async () => ({ versions: { "1.0.0": { dist: { tarball, integrity } } } })
+      })
+    });
+    assert.equal(result.packages.length, 0);
+    assert.equal(result.unresolved.length, 0);
+    assert.equal(result.skipped[0].package, "optional-binding");
+    assert.equal(result.skipped[0].status, "optional_platform_incompatible");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
