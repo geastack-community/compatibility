@@ -1,0 +1,70 @@
+name: Native WASM consumer validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-wasm-consumer:
+    name: Linux x64 / Node.js 24 / Emscripten
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Set up Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: latest
+          actions-cache-folder: emsdk-cache
+
+      - name: Install project dependencies
+        run: npm ci
+
+      - name: Collect GeaStack package sources
+        run: npm run collect
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Build dependency graph
+        run: npm run graph
+
+      - name: Solve the WASM consumer package set
+        run: >-
+          npm run solve --
+          --roots '@geastack/cli@*,@geastack/simulator@*,@geastack/targets@*,@geastack/core@*'
+
+      - name: Acquire integrity-verified npm artifacts
+        run: npm run acquire-artifacts
+
+      - name: Build the native WASM consumer
+        run: |
+          npm run validate-integration -- \
+            --solution data/solutions/latest.json \
+            --artifacts data/artifacts/latest.json \
+            --plan config/native-consumer-validation.json \
+            --workspace data/integration-validation/latest-wasm-consumer \
+            --output data/integration-validation/latest-wasm-consumer.json
+
+      - name: Upload validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-wasm-consumer-evidence
+          path: |
+            data/snapshots/latest.json
+            data/graphs/latest.json
+            data/solutions/latest.json
+            data/artifacts/latest.json
+            data/integration-validation/latest-wasm-consumer.json
+          if-no-files-found: warn
+          retention-days: 30
