@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join, posix, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { satisfiesRange, sortVersions } from "../semver.js";
 import { validateArchiveEntries, verifyTarballIntegrity } from "./artifact-security.js";
 
@@ -380,7 +380,7 @@ export async function acquireExternalInstallTreeArtifacts(solution, options = {}
           throw new Error("Tarball manifest does not support the selected host platform");
         }
         const target = join(treeRoot, ...selected.install_path.split("/"));
-        await mkdir(posix.dirname(target).replaceAll("/", "/") === "." ? treeRoot : join(treeRoot, ...selected.install_path.split("/").slice(0, -1)), { recursive: true });
+        await mkdir(dirname(target), { recursive: true });
         await rename(extracted, target);
         acquired.push({
           package: selected.package,
