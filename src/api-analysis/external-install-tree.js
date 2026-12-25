@@ -311,6 +311,16 @@ export async function resolveExternalInstallTree(solution, options = {}) {
   await processQueue(pending);
   await processQueue(peerPending);
 
+  // A package is only optional when every request from the same parent
+  // instance is optional. If a runtime request also failed, keep the required
+  // failure as the authoritative diagnostic instead of reporting a skip.
+  const requiredSources = new Set(unresolved
+    .filter((item) => item.from)
+    .map((item) => JSON.stringify([item.package, item.from.package, item.from.version])));
+  const effectiveSkipped = skipped.filter((item) =>
+    !item.from || !requiredSources.has(JSON.stringify([item.package, item.from.package, item.from.version]))
+  );
+
   return {
     schema_version: 1,
     status: unresolved.length === 0 ? "constraints_satisfied" : "partial",
@@ -328,7 +338,7 @@ export async function resolveExternalInstallTree(solution, options = {}) {
     unresolved: unresolved.sort((a, b) =>
       compareText(a.package, b.package) || compareText(a.status, b.status)
     ),
-    skipped: skipped.sort((a, b) => compareText(a.package, b.package))
+    skipped: effectiveSkipped.sort((a, b) => compareText(a.package, b.package))
   };
 }
 
