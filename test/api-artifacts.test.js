@@ -11,7 +11,7 @@ import {
   validateArchiveEntries,
   verifyTarballIntegrity
 } from "../src/api-analysis/artifacts.js";
-import { acquireExternalArtifacts, resolveExternalPackages, resolveExternalInstallTree, acquireExternalInstallTreeArtifacts } from "../src/api-analysis/external.js";
+import { acquireExternalArtifacts, resolveExternalPackages, acquireExternalInstallTreeArtifacts } from "../src/api-analysis/external.js";
 
 const execFile = promisify(execFileCallback);
 
