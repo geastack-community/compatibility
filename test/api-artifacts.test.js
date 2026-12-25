@@ -530,3 +530,85 @@ test("expands dependencies from a replacement external package version", async (
   assert.ok(!result.packages.some((item) => item.package === "old-transitive"));
   assert.deepEqual(result.unresolved, []);
 });
+
+
+test("builds nested instances for conflicting external versions and reuses a compatible ancestor", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`,
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    shared: { versions: {
+      "1.0.0": make("shared", "1.0.0", { dependencies: { helper: "^1.0.0" } }),
+      "2.0.0": make("shared", "2.0.0")
+    } },
+    helper: { versions: { "1.5.0": make("helper", "1.5.0") } }
+  };
+  const result = await (await import("../src/api-analysis/external-install-tree.js"))
+    .resolveExternalInstallTree({
+      selected: [
+        { package: "a-parent", version: "1.0.0" },
+        { package: "b-parent", version: "1.0.0" }
+      ],
+      external_dependencies: [
+        { from: { package: "a-parent", version: "1.0.0" }, dependency: { name: "shared", range: "^1.0.0", kind: "runtime" } },
+        { from: { package: "a-parent", version: "1.0.0" }, dependency: { name: "helper", range: "^1.0.0", kind: "runtime" } },
+        { from: { package: "b-parent", version: "1.0.0" }, dependency: { name: "shared", range: "^2.0.0", kind: "runtime" } }
+      ]
+    }, {
+      platform: "linux",
+      arch: "x64",
+      libc: "glibc",
+      fetchImpl: async (url) => ({
+        ok: true,
+        json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+      })
+    });
+
+  assert.equal(result.status, "constraints_satisfied");
+  assert.deepEqual(result.instances.map((item) => [item.package, item.version, item.install_path]), [
+    ["shared", "1.0.0", "node_modules/a-parent/node_modules/shared"],
+    ["helper", "1.5.0", "node_modules/a-parent/node_modules/helper"],
+    ["shared", "2.0.0", "node_modules/b-parent/node_modules/shared"]
+  ]);
+  const sharedOne = result.instances.find((item) => item.package === "shared" && item.version === "1.0.0");
+  const helperEdge = result.edges.find((item) => item.parent_instance_id === sharedOne.instance_id && item.dependency.name === "helper");
+  assert.equal(helperEdge.resolution, "ancestor_reuse");
+  assert.equal(helperEdge.target_install_path, "node_modules/a-parent/node_modules/helper");
+  assert.deepEqual(result.unresolved, []);
+});
+
+test("terminates external dependency cycles through ancestor instance reuse", async () => {
+  const make = (name, version, dependencies = {}) => ({
+    dependencies,
+    dist: {
+      tarball: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`,
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    alpha: { versions: { "1.0.0": make("alpha", "1.0.0", { beta: "1.0.0" }) } },
+    beta: { versions: { "1.0.0": make("beta", "1.0.0", { alpha: "1.0.0" }) } }
+  };
+  const { resolveExternalInstallTree } = await import("../src/api-analysis/external-install-tree.js");
+  const result = await resolveExternalInstallTree({
+    selected: [{ package: "consumer", version: "1.0.0" }],
+    external_dependencies: [{
+      from: { package: "consumer", version: "1.0.0" },
+      dependency: { name: "alpha", range: "1.0.0", kind: "runtime" }
+    }]
+  }, {
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+
+  assert.equal(result.status, "constraints_satisfied");
+  assert.equal(result.instances.length, 2);
+  assert.ok(result.edges.some((edge) => edge.dependency.name === "alpha" && edge.resolution === "ancestor_reuse"));
+  assert.deepEqual(result.unresolved, []);
+});
