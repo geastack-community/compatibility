@@ -184,7 +184,7 @@ test("reports an incompatible nearest peer provider without shadow-installing it
     })
   });
 
-  assert.equal(result.status, "failed");
+  assert.equal(result.status, "partial");
   assert.equal(result.instances.filter((item) => item.package === "peer-lib").length, 1);
   const peer = result.instances.find((item) => item.package === "peer-lib");
   assert.equal(peer.version, "1.5.0");
