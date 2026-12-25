@@ -46,8 +46,8 @@ jobs:
           npm run solve --
           --roots '@geastack/cli@*,@geastack/simulator@*,@geastack/targets@*,@geastack/core@*'
 
-      - name: Acquire integrity-verified npm artifacts
-        run: npm run acquire-artifacts
+      - name: Acquire integrity-verified npm artifacts with nested install-tree resolution
+        run: npm run acquire-artifacts -- --external-resolver install-tree
 
       - name: Build the native WASM consumer
         run: |
