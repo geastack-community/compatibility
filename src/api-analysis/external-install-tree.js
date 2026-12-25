@@ -271,15 +271,26 @@ export async function resolveExternalInstallTree(solution, options = {}) {
         const version = compatible[0];
 
         if (!version) {
-          for (const peerRequest of requests) {
-            unresolved.push({
-              package: name,
-              status: rangeCandidates.length > 0 ? "platform_incompatible" : "no_matching_verified_version",
-              platform,
-              range: peerRequest.dependency.range,
-              available_versions: rangeCandidates,
-              from: peerRequest.source
-            });
+          for (const failedRequest of requests) {
+            if (rangeCandidates.length > 0 && failedRequest.dependency.kind === "optional") {
+              skipped.push({
+                package: name,
+                status: "optional_platform_incompatible",
+                platform,
+                available_versions: rangeCandidates,
+                range: failedRequest.dependency.range,
+                from: failedRequest.source
+              });
+            } else {
+              unresolved.push({
+                package: name,
+                status: rangeCandidates.length > 0 ? "platform_incompatible" : "no_matching_verified_version",
+                platform,
+                range: failedRequest.dependency.range,
+                available_versions: rangeCandidates,
+                from: failedRequest.source
+              });
+            }
           }
           continue;
         }
