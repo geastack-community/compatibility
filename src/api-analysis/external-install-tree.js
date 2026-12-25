@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
-import { posix } from "node:path";
+import { execFile as execFileCallback } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { join, posix, resolve } from "node:path";
 import { satisfiesRange, sortVersions } from "../semver.js";
+import { validateArchiveEntries, verifyTarballIntegrity } from "./artifact-security.js";
+
+const execFile = promisify(execFileCallback);
+const REGISTRY_HOST = "registry.npmjs.org";
 
 function compareText(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
@@ -314,5 +321,106 @@ export async function resolveExternalInstallTree(solution, options = {}) {
       compareText(a.package, b.package) || compareText(a.status, b.status)
     ),
     skipped: skipped.sort((a, b) => compareText(a.package, b.package))
+  };
+}
+
+
+/**
+ * Acquire every resolved install-tree instance into a path-preserving artifact
+ * root. No lifecycle scripts are executed.
+ */
+export async function acquireExternalInstallTreeArtifacts(solution, options = {}) {
+  const outputRoot = resolve(options.outputDir ?? "data/artifacts/latest");
+  const treeRoot = join(outputRoot, "_external-tree");
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const resolved = await resolveExternalInstallTree(solution, options);
+  const acquired = [];
+  const failures = [...resolved.unresolved];
+
+  for (const selected of resolved.instances) {
+    let url;
+    try {
+      url = new URL(selected.dist.tarball);
+      if (url.protocol !== "https:" || url.hostname !== REGISTRY_HOST || url.username || url.password) {
+        throw new Error("Only HTTPS tarballs hosted by registry.npmjs.org are accepted");
+      }
+      const response = await fetchImpl(url, { redirect: "follow" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const finalUrl = new URL(response.url || url);
+      if (finalUrl.protocol !== "https:" || finalUrl.hostname !== REGISTRY_HOST) {
+        throw new Error("Tarball redirect left registry.npmjs.org");
+      }
+      const bytes = Buffer.from(await response.arrayBuffer());
+      const verified = verifyTarballIntegrity(bytes, selected.dist.integrity);
+      const stagingRoot = join(outputRoot, ".external-tree-acquire");
+      await mkdir(stagingRoot, { recursive: true });
+      const staging = await mkdtemp(join(stagingRoot, "instance-"));
+      try {
+        const archive = join(staging, "package.tgz");
+        const extracted = join(staging, "package");
+        await mkdir(extracted);
+        await writeFile(archive, bytes, { flag: "wx" });
+        const listed = await execFile("tar", ["-tzf", archive], { maxBuffer: 16 *  1024 * 1024 });
+        validateArchiveEntries(listed.stdout);
+        const verbose = await execFile("tar", ["-tvzf", archive], { maxBuffer: 16 * 1024 * 1024 });
+        for (const line of verbose.stdout.split(/\\r?\\n/).filter(Boolean)) {
+          if (line[0] !== "-" && line[0] !== "d") {
+            throw new Error("Unsupported link or special file in npm tarball: " + line);
+          }
+        }
+        await execFile("tar", [
+          "-xzf", archive, "-C", extracted, "--strip-components=1",
+          "--no-same-owner", "--no-same-permissions"
+        ], { maxBuffer: 16 * 1024 * 1024 });
+        const manifest = JSON.parse(await readFile(join(extracted, "package.json"), "utf8"));
+        if (manifest.name !== selected.package || manifest.version !== selected.version) {
+          throw new Error("Tarball manifest identity mismatch for " + selected.package + "@" + selected.version);
+        }
+        if (!manifestSupportsPlatform(manifest, resolved.platform)) {
+          throw new Error("Tarball manifest does not support the selected host platform");
+        }
+        const target = join(treeRoot, ...selected.install_path.split("/"));
+        await mkdir(posix.dirname(target).replaceAll("/", "/") === "." ? treeRoot : join(treeRoot, ...selected.install_path.split("/").slice(0, -1)), { recursive: true });
+        await rename(extracted, target);
+        acquired.push({
+          package: selected.package,
+          version: selected.version,
+          instance_id: selected.instance_id,
+          install_path: selected.install_path,
+          path: target,
+          integrity: selected.dist.integrity,
+          verified_integrity: verified,
+          tarball_url: url.href,
+          manifest_name: manifest.name,
+          manifest_version: manifest.version,
+          dependency_kind: "external",
+          platform: resolved.platform
+        });
+      } finally {
+        await rm(staging, { recursive: true, force: true });
+      }
+    } catch (error) {
+      failures.push({
+        package: selected.package,
+        version: selected.version,
+        instance_id: selected.instance_id,
+        install_path: selected.install_path,
+        status: "acquisition_failed",
+        message: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+
+  return {
+    schema_version: 1,
+    status: failures.length === 0 ? "artifacts_acquired" : "partial",
+    output_root: outputRoot,
+    external_install_tree_root: treeRoot,
+    external_platform: resolved.platform,
+    instances: resolved.instances,
+    edges: resolved.edges,
+    external_install_tree_packages: acquired,
+    external_unresolved: failures,
+    external_skipped: resolved.skipped
   };
 }
