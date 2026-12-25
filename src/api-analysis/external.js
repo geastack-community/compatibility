@@ -471,3 +471,5 @@ function packageSegments(name) {
   if (!validPackageName(name)) throw new TypeError("Invalid npm package name: " + name);
   return name.split("/");
 }
+
+export { resolveExternalInstallTree } from "./external-install-tree.js";
