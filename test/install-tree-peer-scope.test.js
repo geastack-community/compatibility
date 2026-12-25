@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
+import { resolveExternalInstallTree } from "../src/api-analysis/external-install-tree.js";
 
 const execFile = promisify(execFileCallback);
-import { resolveExternalInstallTree } from "../src/api-analysis/external-install-tree.js";
 
 test("scoped packages resolve required peers from their parent installation scope", async () => {
   const root = await mkdtemp(join(tmpdir(), "geastack-peer-scope-"));
