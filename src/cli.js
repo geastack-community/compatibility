@@ -81,7 +81,7 @@ async function solve() {
   console.log(`Solution: ${outputPath}`);
   if (result.status === "constraints_satisfied") {
     console.log(`Selected ${result.selected.length} package versions.`);
-    console.log(`External dependencies not analyzed: ${result.external_dependencies.length}`);
+    console.log(`External dependencies deferred to npm resolution: ${result.external_dependencies.length}`);
     console.log(`Search nodes: ${result.search.nodes}; backtracks: ${result.search.backtracks}`);
   } else {
     for (const item of result.diagnostics ?? []) {
