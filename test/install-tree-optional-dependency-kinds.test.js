@@ -68,7 +68,7 @@ test("does not skip a dependency that is also required at runtime", async () => 
 
   assert.equal(result.status, "partial");
   assert.deepEqual(result.instances, []);
-  assert.equal(result.skipped.length, 1);
+  assert.deepEqual(result.skipped, []);
   assert.equal(result.unresolved.length, 1);
   assert.equal(result.unresolved[0].status, "platform_incompatible");
   assert.equal(result.unresolved[0].package, "platform-addon");
