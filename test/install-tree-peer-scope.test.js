@@ -140,13 +140,23 @@ test("peer lookup ignores a nearer copy inside the requesting package", async ()
   assert.equal(peerEdge.resolution, "ancestor_reuse");
 });
 
-test("reports a missing peer provider after searching only parent scopes", async () => {
-  const pluginManifest = {
-    peerDependencies: { "peer-lib": "^2.0.0" },
+test("auto-installs a missing required peer in the nearest parent scope", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
     dist: {
-      tarball: "https://registry.npmjs.org/plugin/-/plugin-1.0.0.tgz",
+      tarball: "https://registry.npmjs.org/" + encodeURIComponent(name) + "/-/package-" + version + ".tgz",
       integrity: "sha512-YWJj"
     }
+  });
+  const packuments = {
+    plugin: { versions: {
+      "1.0.0": make("plugin", "1.0.0", {
+        peerDependencies: { "peer-lib": "^2.0.0" }
+      })
+    } },
+    "peer-lib": { versions: {
+      "2.4.0": make("peer-lib", "2.4.0")
+    } }
   };
   const result = await resolveExternalInstallTree({
     selected: [{ package: "host", version: "1.0.0" }],
@@ -158,24 +168,23 @@ test("reports a missing peer provider after searching only parent scopes", async
     platform: "linux",
     arch: "x64",
     libc: "glibc",
-    fetchImpl: async () => ({
+    fetchImpl: async (url) => ({
       ok: true,
-      json: async () => ({ versions: { "1.0.0": pluginManifest } })
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
     })
   });
 
-  assert.equal(result.status, "partial");
-  const missing = result.unresolved.find((item) =>
-    item.package === "peer-lib" && item.status === "missing_peer_provider"
+  assert.equal(result.status, "constraints_satisfied");
+  const plugin = result.instances.find((item) => item.package === "plugin");
+  const peer = result.instances.find((item) => item.package === "peer-lib");
+  assert.equal(plugin.install_path, "node_modules/host/node_modules/plugin");
+  assert.equal(peer.install_path, "node_modules/host/node_modules/peer-lib");
+  const peerEdge = result.edges.find((edge) =>
+    edge.parent_package === "plugin" && edge.dependency.kind === "peer"
   );
-  assert.ok(missing);
-  assert.deepEqual(missing.searched_paths, [
-    "node_modules/host/node_modules/peer-lib",
-    "node_modules/peer-lib"
-  ]);
-  assert.equal(result.instances.some((item) =>
-    item.install_path === "node_modules/host/node_modules/plugin/node_modules/peer-lib"
-  ), false);
+  assert.equal(peerEdge.resolution, "installed");
+  assert.equal(peerEdge.target_install_path, peer.install_path);
+  assert.deepEqual(result.unresolved, []);
 });
 
 test("does not require an optional peer provider", async () => {
