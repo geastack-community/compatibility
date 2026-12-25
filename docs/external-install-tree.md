@@ -72,7 +72,7 @@ Internal packages remain at their existing root paths. External packages may be 
 ## Rollout and compatibility
 
 1. [x] Introduce a new install-tree result alongside the existing flat resolver output; do not silently reinterpret old manifests.
-2. [partial] Add deterministic unit fixtures for incompatible direct consumers, ancestor reuse, cycles, internal peer anchors, artifact integrity, and nested integration. Dedicated scoped-name and optional-platform fixtures remain.
+2. [partial] Add deterministic unit fixtures for incompatible direct consumers, ancestor reuse, cycles, internal peer anchors, artifact integrity, nested integration, and optional dependency platform behavior. Dedicated scoped-name and full npm peer-placement fixtures remain.
 3. [x] Add opt-in artifact acquisition and integration materialization that preserve install paths.
 4. [ ] Compare the new tree against the current GeaStack WASM consumer baseline. Keep the current flat resolver as the default until the new integration evidence is stable.
 5. [ ] Version the artifact manifest schema when instance records become the default.
