@@ -359,8 +359,12 @@ export async function resolveExternalInstallTree(solution, options = {}) {
     }
   }
 
-  await processQueue(pending);
-  await processQueue(peerPending);
+  // Installing a peer provider can enqueue its own runtime and optional
+  // dependencies. Drain both queues until those transitive requests are done.
+  while (pending.length > 0 || peerPending.length > 0) {
+    await processQueue(pending);
+    await processQueue(peerPending);
+  }
 
   // A package is only optional when every request from the same parent
   // instance is optional. If a runtime request also failed, keep the required
