@@ -417,26 +417,27 @@ test("matches npm peer placement for a nearest nested provider", async () => {
     await writeFile(join(installDir, "package.json"), JSON.stringify({
       name: "npm-peer-placement-fixture",
       version: "1.0.0",
-      private: true
+      private: true,
+      dependencies: { host: "file:" + host }
     }, null, 2));
     await run([
       "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
-      "--package-lock=false", host
+      "--package-lock=false"
     ], installDir);
 
     const pluginEntry = join(
-      installDir, "node_modules/host/node_modules/container/node_modules/plugin/index.js"
+      installDir, "node_modules/container/node_modules/plugin/index.js"
     );
     const pluginRequire = createRequire(pluginEntry);
     assert.equal(pluginRequire("peer-lib"), "2.4.0");
     assert.equal(pluginRequire.resolve("peer-lib"), join(
       installDir,
-      "node_modules/host/node_modules/container/node_modules/peer-lib/index.js"
+      "node_modules/container/node_modules/peer-lib/index.js"
     ));
     assert.equal(createRequire(join(
       installDir, "node_modules/host/index.js"
     )).resolve("peer-lib"), join(
-      installDir, "node_modules/host/node_modules/peer-lib/index.js"
+      installDir, "node_modules/peer-lib/index.js"
     ));
   } finally {
     await rm(root, { recursive: true, force: true });
