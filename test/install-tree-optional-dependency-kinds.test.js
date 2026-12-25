@@ -73,3 +73,49 @@ test("does not skip a dependency that is also required at runtime", async () => 
   assert.equal(result.unresolved[0].status, "platform_incompatible");
   assert.equal(result.unresolved[0].package, "platform-addon");
 });
+
+test("keeps an optional platform skip when a different required range fails", async () => {
+  const result = await resolveExternalInstallTree({
+    selected: [{ package: "consumer", version: "1.0.0" }],
+    external_dependencies: [
+      {
+        from: { package: "consumer", version: "1.0.0" },
+        dependency: { name: "platform-addon", range: "^1.0.0", kind: "optional" }
+      },
+      {
+        from: { package: "consumer", version: "1.0.0" },
+        dependency: { name: "platform-addon", range: "^2.0.0", kind: "runtime" }
+      }
+    ]
+  }, {
+    platform: "linux",
+    arch: "x64",
+    libc: "glibc",
+    fetchImpl: fetchMetadata({
+      versions: {
+        "1.0.0": {
+          os: ["darwin"],
+          dist: {
+            tarball: "https://registry.npmjs.org/platform-addon/-/platform-addon-1.0.0.tgz",
+            integrity: "sha512-YWJj"
+          }
+        },
+        "2.0.0": {
+          os: ["darwin"],
+          dist: {
+            tarball: "https://registry.npmjs.org/platform-addon/-/platform-addon-2.0.0.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    })
+  });
+
+  assert.equal(result.status, "partial");
+  assert.equal(result.unresolved.length, 1);
+  assert.equal(result.unresolved[0].range, "^2.0.0");
+  assert.equal(result.unresolved[0].status, "platform_incompatible");
+  assert.equal(result.skipped.length, 1);
+  assert.equal(result.skipped[0].range, "^1.0.0");
+  assert.equal(result.skipped[0].status, "optional_platform_incompatible");
+});
