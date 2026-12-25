@@ -1,0 +1,303 @@
+import { createHash } from "node:crypto";
+import { dirname, join, normalize, posix } from "node:path";
+import { satisfiesRange, sortVersions } from "../semver.js";
+
+function compareText(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function validPackageName(name) {
+  return typeof name === "string" &&
+    /^(?:@[a-z0-9._~-]+\/[a-z0-9._~-]+|[a-z0-9._~-]+)$/i.test(name) &&
+    !name.split("/").some((part) => part === "." || part === "..");
+}
+
+function matchesPlatformField(value, current) {
+  if (value === undefined || value === null) return true;
+  if (typeof current !== "string" || current.length === 0) return false;
+  const entries = (Array.isArray(value) ? value : [value])
+    .filter((item) => typeof item === "string" && item.length > 0);
+  if (entries.length === 0) return true;
+  const excluded = entries.filter((item) => item.startsWith("!")).map((item) => item.slice(1));
+  if (excluded.includes(current)) return false;
+  const included = entries.filter((item) => !item.startsWith("!"));
+  return included.length === 0 || included.includes(current);
+}
+
+function manifestSupportsPlatform(manifest, platform) {
+  return matchesPlatformField(manifest?.os, platform.os) &&
+    matchesPlatformField(manifest?.cpu, platform.cpu) &&
+    matchesPlatformField(manifest?.libc, platform.libc);
+}
+
+function normalizePlatform(options) {
+  const os = options.platform ?? process.platform;
+  const cpu = options.arch ?? process.arch;
+  let libc = options.libc;
+  if (libc === undefined && os === "linux") {
+    try {
+      if (process.report?.getReport?.().header?.glibcVersionRuntime) libc = "glibc";
+    } catch {
+      // An unknown libc must remain unknown.
+    }
+  }
+  return { os, cpu, libc: libc ?? null };
+}
+
+function packageInstallPath(name) {
+  if (!validPackageName(name)) throw new TypeError("Invalid npm package name: " + name);
+  return posix.join("node_modules", name);
+}
+
+function lookupPaths(parentInstallPath, dependencyName) {
+  const paths = [];
+  let directory = parentInstallPath;
+  while (directory && directory !== ".") {
+    paths.push(posix.join(directory, "node_modules", dependencyName));
+    const next = posix.dirname(directory);
+    if (next === directory) break;
+    directory = next;
+  }
+  paths.push(packageInstallPath(dependencyName));
+  return [...new Set(paths.map((path) => posix.normalize(path)))];
+}
+
+function makeInstanceId(installPath, name, version) {
+  return "sha256:" + createHash("sha256")
+    .update(JSON.stringify([installPath, name, version]))
+    .digest("hex");
+}
+
+/**
+ * Resolve external npm dependencies as a deterministic nested install tree.
+ * This is an experimental resolver: it models runtime, optional, and required
+ * peer dependencies, but does not reproduce npm Arborist's hoisting strategy.
+ */
+export async function resolveExternalInstallTree(solution, options = {}) {
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchImpl !== "function") throw new TypeError("A Fetch API implementation is required");
+  const platform = normalizePlatform(options);
+  const metadataCache = new Map();
+  const instances = new Map();
+  const edges = [];
+  const unresolved = [];
+  const skipped = [];
+  const pending = [];
+
+  const internal = new Map((solution.selected ?? []).map((item) => [
+    item.package,
+    { package: item.package, version: item.version, install_path: packageInstallPath(item.package) }
+  ]));
+
+  async function packument(name) {
+    if (!metadataCache.has(name)) {
+      const url = new URL(encodeURIComponent(name), "https://registry.npmjs.org/");
+      metadataCache.set(name, (async () => {
+        const response = await fetchImpl(url, {
+          headers: { accept: "application/vnd.npm.install-v1+json" }
+        });
+        if (!response.ok) throw new Error("npm metadata request failed for " + name + ": HTTP " + response.status);
+        return response.json();
+      })());
+    }
+    return metadataCache.get(name);
+  }
+
+  function enqueue(parent, dependency, source) {
+    if (!dependency || !validPackageName(dependency.name) ||
+      typeof dependency.range !== "string" || dependency.range.length === 0) {
+      unresolved.push({
+        package: dependency?.name ?? "<unknown>",
+        status: "unsupported_dependency_specifier",
+        from: source
+      });
+      return;
+    }
+    pending.push({
+      parent_install_path: parent.install_path,
+      parent_instance_id: parent.instance_id ?? null,
+      parent_package: parent.package,
+      parent_version: parent.version,
+      dependency: { ...dependency },
+      source
+    });
+  }
+
+  for (const item of solution.external_dependencies ?? []) {
+    const dependency = item.dependency;
+    const parent = internal.get(item.from?.package) ?? {
+      package: item.from?.package ?? "<root>",
+      version: item.from?.version ?? null,
+      install_path: "."
+    };
+    enqueue(parent, dependency, item.from ?? null);
+  }
+
+  while (pending.length > 0) {
+    pending.sort((a, b) =>
+      compareText(a.parent_install_path, b.parent_install_path) ||
+      compareText(a.dependency.name, b.dependency.name) ||
+      compareText(a.dependency.range, b.dependency.range) ||
+      compareText(a.dependency.kind, b.dependency.kind)
+    );
+    const request = pending.shift();
+    const { name, range, kind } = request.dependency;
+    const candidates = lookupPaths(request.parent_install_path, name);
+    const available = candidates
+      .map((installPath) => instances.get(installPath))
+      .find((instance) => instance && satisfiesRange(instance.version, range) === true);
+
+    if (available) {
+      edges.push({
+        parent_instance_id: request.parent_instance_id,
+        parent_package: request.parent_package,
+        parent_version: request.parent_version,
+        dependency: { name, range, kind },
+        target_instance_id: available.instance_id,
+        target_install_path: available.install_path,
+        resolution: "ancestor_reuse"
+      });
+      continue;
+    }
+
+    if (kind === "peer") {
+      unresolved.push({
+        package: name,
+        status: "missing_peer_provider",
+        range,
+        from: request.source,
+        searched_paths: candidates
+      });
+      continue;
+    }
+
+    const installPath = candidates[0];
+    const occupied = instances.get(installPath);
+    if (occupied) {
+      unresolved.push({
+        package: name,
+        status: "install_path_version_conflict",
+        range,
+        selected_version: occupied.version,
+        install_path: installPath,
+        from: request.source
+      });
+      continue;
+    }
+
+    try {
+      const metadata = await packument(name);
+      const rangeCandidates = sortVersions(Object.keys(metadata.versions ?? {}))
+        .reverse()
+        .filter((version) => {
+          const manifest = metadata.versions[version];
+          return satisfiesRange(version, range) === true &&
+            typeof manifest?.dist?.tarball === "string" &&
+            typeof manifest?.dist?.integrity === "string";
+        });
+      const compatible = rangeCandidates.filter((version) =>
+        manifestSupportsPlatform(metadata.versions[version], platform)
+      );
+      const version = compatible[0];
+
+      if (!version) {
+        if (rangeCandidates.length > 0 && kind === "optional") {
+          skipped.push({
+            package: name,
+            status: "optional_platform_incompatible",
+            platform,
+            available_versions: rangeCandidates,
+            range,
+            from: request.source
+          });
+        } else {
+          unresolved.push({
+            package: name,
+            status: rangeCandidates.length > 0 ? "platform_incompatible" : "no_matching_verified_version",
+            platform,
+            range,
+            available_versions: rangeCandidates,
+            from: request.source
+          });
+        }
+        continue;
+      }
+
+      const manifest = metadata.versions[version];
+      const instance = {
+        instance_id: makeInstanceId(installPath, name, version),
+        package: name,
+        version,
+        install_path: installPath,
+        dist: { tarball: manifest.dist.tarball, integrity: manifest.dist.integrity },
+        dependencies: manifest.dependencies ?? {},
+        optional_dependencies: manifest.optionalDependencies ?? {},
+        peer_dependencies: manifest.peerDependencies ?? {},
+        peer_dependencies_meta: manifest.peerDependenciesMeta ?? {},
+        platform: { os: manifest.os ?? null, cpu: manifest.cpu ?? null, libc: manifest.libc ?? null }
+      };
+      instances.set(installPath, instance);
+      edges.push({
+        parent_instance_id: request.parent_instance_id,
+        parent_package: request.parent_package,
+        parent_version: request.parent_version,
+        dependency: { name, range, kind },
+        target_instance_id: instance.instance_id,
+        target_install_path: installPath,
+        resolution: "installed"
+      });
+
+      const childParent = {
+        package: instance.package,
+        version: instance.version,
+        install_path: instance.install_path,
+        instance_id: instance.instance_id
+      };
+      for (const [childName, childRange] of Object.entries(instance.dependencies)) {
+        enqueue(childParent, { name: childName, range: childRange, kind: "runtime" }, {
+          package: instance.package, version: instance.version
+        });
+      }
+      for (const [childName, childRange] of Object.entries(instance.optional_dependencies)) {
+        enqueue(childParent, { name: childName, range: childRange, kind: "optional" }, {
+          package: instance.package, version: instance.version
+        });
+      }
+      for (const [childName, childRange] of Object.entries(instance.peer_dependencies)) {
+        if (instance.peer_dependencies_meta?.[childName]?.optional !== true) {
+          enqueue(childParent, { name: childName, range: childRange, kind: "peer" }, {
+            package: instance.package, version: instance.version
+          });
+        }
+      }
+    } catch (error) {
+      unresolved.push({
+        package: name,
+        status: "metadata_unavailable",
+        message: error instanceof Error ? error.message : String(error),
+        range,
+        from: request.source
+      });
+    }
+  }
+
+  return {
+    schema_version: 1,
+    status: unresolved.length === 0 ? "constraints_satisfied" : "partial",
+    platform,
+    instances: [...instances.values()].sort((a, b) =>
+      compareText(a.install_path, b.install_path) ||
+      compareText(a.package, b.package) ||
+      compareText(a.version, b.version)
+    ),
+    edges: edges.sort((a, b) =>
+      compareText(a.target_install_path, b.target_install_path) ||
+      compareText(a.parent_package ?? "", b.parent_package ?? "") ||
+      compareText(a.dependency.name, b.dependency.name)
+    ),
+    unresolved: unresolved.sort((a, b) =>
+      compareText(a.package, b.package) || compareText(a.status, b.status)
+    ),
+    skipped: skipped.sort((a, b) => compareText(a.package, b.package))
+  };
+}
