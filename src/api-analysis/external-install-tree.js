@@ -154,16 +154,18 @@ export async function resolveExternalInstallTree(solution, options = {}) {
     const request = queue.shift();
     const { name, range, kind } = request.dependency;
     const candidates = lookupPaths(request.parent_install_path, name);
-    const availablePath = candidates.find((installPath) => {
-      const instance = instances.get(installPath);
-      const internalPackage = internalByPath.get(installPath);
-      const version = instance?.version ?? internalPackage?.version;
-      return typeof version === "string" && satisfiesRange(version, range) === true;
-    });
-    const available = availablePath ? instances.get(availablePath) : null;
-    const internalProvider = availablePath ? internalByPath.get(availablePath) : null;
+    const existingPath = candidates.find((installPath) =>
+      instances.has(installPath) || internalByPath.has(installPath)
+    );
+    const available = existingPath ? instances.get(existingPath) : null;
+    const internalProvider = existingPath ? internalByPath.get(existingPath) : null;
+    const existingVersion = available?.version ?? internalProvider?.version;
 
-    if (available || internalProvider) {
+    // Node resolves the nearest installed package regardless of its version.
+    // If that nearest instance does not satisfy the requested range, install a
+    // nearer nested copy instead of incorrectly reusing a farther ancestor.
+    if (typeof existingVersion === "string" &&
+      satisfiesRange(existingVersion, range) === true) {
       edges.push({
         parent_instance_id: request.parent_instance_id,
         parent_package: request.parent_package,
