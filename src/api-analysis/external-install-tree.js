@@ -187,17 +187,21 @@ export async function resolveExternalInstallTree(solution, options = {}) {
       continue;
     }
 
-    if (kind === "peer") {
+    if (kind === "peer" && existingPath) {
       unresolved.push({
         package: name,
-        status: "missing_peer_provider",
+        status: "incompatible_peer_provider",
         range,
+        selected_version: existingVersion,
         from: request.source,
         searched_paths: candidates
       });
       continue;
     }
 
+    // npm v7+ may auto-install a missing required peer at the nearest parent
+    // scope. For peer requests, candidates already excludes the requesting
+    // package's own node_modules directory, so this preserves peer lookup.
     const installPath = candidates[0];
     const occupied = instances.get(installPath);
     const occupiedInternal = internalByPath.get(installPath);
