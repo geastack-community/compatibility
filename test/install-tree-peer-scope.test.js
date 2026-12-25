@@ -1044,3 +1044,111 @@ test("checks each sibling peer range against an existing shared provider", async
   assert.equal(result.unresolved[0].selected_version, "1.9.0");
   assert.equal(result.instances.filter((item) => item.package === "peer-lib").length, 1);
 });
+
+test("keeps peer providers isolated across independent nested parent scopes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-independent-peer-scopes-"));
+  try {
+    const make = (name, version, extra = {}) => ({
+      ...extra,
+      dist: {
+        tarball: "https://registry.npmjs.org/" + encodeURIComponent(name) + "/-/package-" + version + ".tgz",
+        integrity: "sha512-YWJj"
+      }
+    });
+    const packuments = {
+      "left-container": { versions: {
+        "1.0.0": make("left-container", "1.0.0", {
+          dependencies: { "left-plugin": "1.0.0" }
+        })
+      } },
+      "right-container": { versions: {
+        "1.0.0": make("right-container", "1.0.0", {
+          dependencies: { "right-plugin": "1.0.0" }
+        })
+      } },
+      "left-plugin": { versions: {
+        "1.0.0": make("left-plugin", "1.0.0", {
+          peerDependencies: { "peer-lib": "^1.0.0" }
+        })
+      } },
+      "right-plugin": { versions: {
+        "1.0.0": make("right-plugin", "1.0.0", {
+          peerDependencies: { "peer-lib": "^2.0.0" }
+        })
+      } },
+      "peer-lib": { versions: {
+        "1.9.0": make("peer-lib", "1.9.0"),
+        "2.4.0": make("peer-lib", "2.4.0")
+      } }
+    };
+    const result = await resolveExternalInstallTree({
+      selected: [{ package: "host", version: "1.0.0" }],
+      external_dependencies: [
+        {
+          from: { package: "host", version: "1.0.0" },
+          dependency: { name: "left-container", range: "1.0.0", kind: "runtime" }
+        },
+        {
+          from: { package: "host", version: "1.0.0" },
+          dependency: { name: "right-container", range: "1.0.0", kind: "runtime" }
+        }
+      ]
+    }, {
+      platform: "linux",
+      arch: "x64",
+      libc: "glibc",
+      fetchImpl: async (url) => ({
+        ok: true,
+        json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+      })
+    });
+
+    assert.equal(result.status, "constraints_satisfied");
+    assert.deepEqual(result.unresolved, []);
+    const leftPeer = result.instances.find((item) =>
+      item.package === "peer-lib" && item.version === "1.9.0"
+    );
+    const rightPeer = result.instances.find((item) =>
+      item.package === "peer-lib" && item.version === "2.4.0"
+    );
+    assert.equal(leftPeer.install_path,
+      "node_modules/host/node_modules/left-container/node_modules/peer-lib");
+    assert.equal(rightPeer.install_path,
+      "node_modules/host/node_modules/right-container/node_modules/peer-lib");
+
+    for (const instance of result.instances) {
+      const packageDir = join(root, ...instance.install_path.split("/"));
+      await mkdir(packageDir, { recursive: true });
+      await writeFile(join(packageDir, "package.json"), JSON.stringify({
+        name: instance.package,
+        version: instance.version,
+        main: "index.js"
+      }));
+      const source = instance.package.endsWith("-plugin")
+        ? "module.exports = require('peer-lib');"
+        : "module.exports = " + JSON.stringify(instance.version) + ";";
+      await writeFile(join(packageDir, "index.js"), source);
+    }
+
+    const leftRequire = createRequire(join(
+      root,
+      "node_modules/host/node_modules/left-container/node_modules/left-plugin/index.js"
+    ));
+    const rightRequire = createRequire(join(
+      root,
+      "node_modules/host/node_modules/right-container/node_modules/right-plugin/index.js"
+    ));
+    assert.equal(leftRequire("peer-lib"), "1.9.0");
+    assert.equal(rightRequire("peer-lib"), "2.4.0");
+    assert.equal(leftRequire.resolve("peer-lib"), join(
+      root,
+      "node_modules/host/node_modules/left-container/node_modules/peer-lib/index.js"
+    ));
+    assert.equal(rightRequire.resolve("peer-lib"), join(
+      root,
+      "node_modules/host/node_modules/right-container/node_modules/peer-lib/index.js"
+    ));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
