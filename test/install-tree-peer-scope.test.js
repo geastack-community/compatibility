@@ -165,7 +165,10 @@ test("reports a missing peer provider after searching only parent scopes", async
     item.package === "peer-lib" && item.status === "missing_peer_provider"
   );
   assert.ok(missing);
-  assert.deepEqual(missing.searched_paths, ["node_modules/peer-lib"]);
+  assert.deepEqual(missing.searched_paths, [
+    "node_modules/host/node_modules/peer-lib",
+    "node_modules/peer-lib"
+  ]);
   assert.equal(result.instances.some((item) =>
     item.install_path === "node_modules/host/node_modules/plugin/node_modules/peer-lib"
   ), false);
