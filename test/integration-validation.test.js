@@ -247,3 +247,48 @@ test("materializes nested external install paths without flattening package inst
     item.path.endsWith("node_modules/example-package/node_modules/nested-dep")
   ));
 });
+
+
+test("resolved install-tree packages replace conflicting bundled package copies", async (t) => {
+  const { root, solution, artifacts } = await fixture(t);
+  const bundled = join(artifacts.packages[0].path, "node_modules", "nested-dep");
+  await mkdir(bundled, { recursive: true });
+  await writeFile(join(bundled, "package.json"), JSON.stringify({
+    name: "nested-dep", version: "1.0.0", type: "module", exports: "./index.js"
+  }));
+  await writeFile(join(bundled, "index.js"), "export const version = '1.0.0';\\n");
+  await writeFile(join(artifacts.packages[0].path, "package.json"), JSON.stringify({
+    name: "example-package", version: "1.2.3", type: "module", exports: "./index.js"
+  }));
+  await writeFile(join(artifacts.packages[0].path, "index.js"),
+    "import { version } from 'nested-dep'; export { version };\\n");
+
+  const treeRoot = join(artifacts.output_root, "_external-tree");
+  const resolved = join(treeRoot, "node_modules", "example-package", "node_modules", "nested-dep");
+  await mkdir(resolved, { recursive: true });
+  await writeFile(join(resolved, "package.json"), JSON.stringify({
+    name: "nested-dep", version: "2.0.0", type: "module", exports: "./index.js"
+  }));
+  await writeFile(join(resolved, "index.js"), "export const version = '2.0.0';\\n");
+  artifacts.external_install_tree_root = treeRoot;
+  artifacts.external_install_tree_packages = [{
+    package: "nested-dep", version: "2.0.0",
+    install_path: "node_modules/example-package/node_modules/nested-dep",
+    path: resolved
+  }];
+
+  const result = await validateIntegration({
+    solution, artifacts, workspaceDir: join(root, "bundled-workspace"),
+    plan: {
+      schema_version: 1,
+      files: {
+        "package.json": JSON.stringify({ private: true, type: "module" }),
+        "src/runtime.mjs": "import assert from 'node:assert/strict'; import { version } from 'example-package'; assert.equal(version, '2.0.0');\\n"
+      },
+      typescript_projects: [],
+      runtime_commands: [{ executable: "node", args: ["src/runtime.mjs"] }]
+    }
+  });
+  assert.equal(result.status, "integration_passed");
+  assert.equal(result.runtime_commands[0].status, "passed");
+});
