@@ -804,3 +804,57 @@ test("npm strict peer mode rejects an incompatible direct provider", async () =>
     await rm(root, { recursive: true, force: true });
   }
 });
+
+
+test("resolves the narrowest peer range before a broad sibling peer range", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: "https://registry.npmjs.org/" + encodeURIComponent(name) + "/-/package-" + version + ".tgz",
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    "plugin-broad": { versions: {
+      "1.0.0": make("plugin-broad", "1.0.0", {
+        peerDependencies: { "peer-lib": "*" }
+      })
+    } },
+    "plugin-narrow": { versions: {
+      "1.0.0": make("plugin-narrow", "1.0.0", {
+        peerDependencies: { "peer-lib": "^1.0.0" }
+      })
+    } },
+    "peer-lib": { versions: {
+      "1.9.0": make("peer-lib", "1.9.0"),
+      "2.4.0": make("peer-lib", "2.4.0")
+    } }
+  };
+  const result = await resolveExternalInstallTree({
+    selected: [{ package: "host", version: "1.0.0" }],
+    external_dependencies: [
+      {
+        from: { package: "host", version: "1.0.0" },
+        dependency: { name: "plugin-broad", range: "1.0.0", kind: "runtime" }
+      },
+      {
+        from: { package: "host", version: "1.0.0" },
+        dependency: { name: "plugin-narrow", range: "1.0.0", kind: "runtime" }
+      }
+    ]
+  }, {
+    platform: "linux",
+    arch: "x64",
+    libc: "glibc",
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+
+  assert.equal(result.status, "constraints_satisfied");
+  const peer = result.instances.find((item) => item.package === "peer-lib");
+  assert.equal(peer.version, "1.9.0");
+  assert.equal(peer.install_path, "node_modules/host/node_modules/peer-lib");
+  assert.equal(result.unresolved.length, 0);
+});
