@@ -84,7 +84,7 @@ async function copyPackage(item, nodeModulesRoot, artifactRoot, label, workspace
   if (item.install_path !== undefined) {
     const installSegments = item.install_path.split("/");
     if (!workspaceRoot || installSegments[0] !== "node_modules" ||
-      installSegments.length < 3 ||
+      installSegments.length < 2 ||
       installSegments.some((part) => !part || part === "." || part === ".." || part.includes("\\\\")) ||
       installSegments.slice(-segments.length).join("/") !== segments.join("/")) {
       throw new Error(`${label} artifact has an invalid install path: ${item.install_path}`);
