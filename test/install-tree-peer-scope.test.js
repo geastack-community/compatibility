@@ -135,3 +135,68 @@ test("peer lookup ignores a nearer copy inside the requesting package", async ()
   assert.equal(peerEdge.target_install_path, "node_modules/host/node_modules/peer-lib");
   assert.equal(peerEdge.resolution, "ancestor_reuse");
 });
+
+test("reports a missing peer provider after searching only parent scopes", async () => {
+  const pluginManifest = {
+    peerDependencies: { "peer-lib": "^2.0.0" },
+    dist: {
+      tarball: "https://registry.npmjs.org/plugin/-/plugin-1.0.0.tgz",
+      integrity: "sha512-YWJj"
+    }
+  };
+  const result = await resolveExternalInstallTree({
+    selected: [{ package: "host", version: "1.0.0" }],
+    external_dependencies: [{
+      from: { package: "host", version: "1.0.0" },
+      dependency: { name: "plugin", range: "^1.0.0", kind: "runtime" }
+    }]
+  }, {
+    platform: "linux",
+    arch: "x64",
+    libc: "glibc",
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ versions: { "1.0.0": pluginManifest } })
+    })
+  });
+
+  assert.equal(result.status, "partial");
+  const missing = result.unresolved.find((item) =>
+    item.package === "peer-lib" && item.status === "missing_peer_provider"
+  );
+  assert.ok(missing);
+  assert.deepEqual(missing.searched_paths, ["node_modules/peer-lib"]);
+  assert.equal(result.instances.some((item) =>
+    item.install_path === "node_modules/host/node_modules/plugin/node_modules/peer-lib"
+  ), false);
+});
+
+test("does not require an optional peer provider", async () => {
+  const pluginManifest = {
+    peerDependencies: { "peer-lib": "^2.0.0" },
+    peerDependenciesMeta: { "peer-lib": { optional: true } },
+    dist: {
+      tarball: "https://registry.npmjs.org/plugin/-/plugin-1.0.0.tgz",
+      integrity: "sha512-YWJj"
+    }
+  };
+  const result = await resolveExternalInstallTree({
+    selected: [{ package: "host", version: "1.0.0" }],
+    external_dependencies: [{
+      from: { package: "host", version: "1.0.0" },
+      dependency: { name: "plugin", range: "^1.0.0", kind: "runtime" }
+    }]
+  }, {
+    platform: "linux",
+    arch: "x64",
+    libc: "glibc",
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ versions: { "1.0.0": pluginManifest } })
+    })
+  });
+
+  assert.equal(result.status, "constraints_satisfied");
+  assert.equal(result.unresolved.length, 0);
+  assert.equal(result.edges.some((edge) => edge.dependency.kind === "peer"), false);
+});
