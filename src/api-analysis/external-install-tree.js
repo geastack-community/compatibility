@@ -381,6 +381,7 @@ export async function acquireExternalInstallTreeArtifacts(solution, options = {}
         }
         const target = join(treeRoot, ...selected.install_path.split("/"));
         await mkdir(dirname(target), { recursive: true });
+        await rm(target, { recursive: true, force: true });
         await rename(extracted, target);
         acquired.push({
           package: selected.package,
