@@ -51,7 +51,7 @@ The install path is relative to the artifact root and is the authoritative locat
 8. Keep optional dependencies host-aware. A platform-incompatible optional dependency is recorded as skipped; a required dependency remains unresolved.
 9. Preserve integrity verification, registry-host restrictions, safe archive extraction, and exact package name/version checks for every downloaded instance.
 
-The initial implementation should prefer conservative nested placement over aggressive hoisting. This can create a larger tree than npm's optimal deduplicated tree, but it preserves Node resolution semantics and avoids making a global version choice that breaks another consumer.
+The initial implementation should prefer conservative nested placement over aggressive hoisting. This can create a larger tree than npm's optimal deduplicated tree, but it preserves Node resolution semantics and avoids making a global version choice that breaks another consumer. A local, offline npm CLI fixture now checks one important placement case: a host package has `peer-lib@1`, while a nested container installs `peer-lib@2` for a plugin's `^2` peer. The test compares npm's materialized paths and Node's actual `require.resolve()` result. This is a behavioral comparison for that fixture, not evidence of complete Arborist compatibility.
 
 ## Determinism
 
@@ -72,7 +72,7 @@ Internal packages remain at their existing root paths. External packages may be 
 ## Rollout and compatibility
 
 1. [x] Introduce a new install-tree result alongside the existing flat resolver output; do not silently reinterpret old manifests.
-2. [partial] Add deterministic unit fixtures for incompatible direct consumers, ancestor reuse, cycles, internal peer anchors, scoped package paths, nested peer-provider lookup, artifact integrity, nested integration, and optional dependency platform behavior. Full npm peer-placement fixtures remain.
+2. [partial] Add deterministic unit fixtures for incompatible direct consumers, ancestor reuse, cycles, internal peer anchors, scoped package paths, nested peer-provider lookup, artifact integrity, nested integration, and optional dependency platform behavior. One offline npm CLI peer-placement comparison is covered; broader peer auto-placement, conflicts, deduplication, and lockfile parity remain unverified.
 3. [x] Add opt-in artifact acquisition and integration materialization that preserve install paths.
 4. [ ] Compare the new tree against the current GeaStack WASM consumer baseline. Keep the current flat resolver as the default until the new integration evidence is stable.
 5. [ ] Version the artifact manifest schema when instance records become the default.
