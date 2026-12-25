@@ -1152,3 +1152,57 @@ test("keeps peer providers isolated across independent nested parent scopes", as
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("resolves runtime dependencies introduced by an installed peer provider", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: "https://registry.npmjs.org/" + encodeURIComponent(name) + "/-/package-" + version + ".tgz",
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    plugin: { versions: {
+      "1.0.0": make("plugin", "1.0.0", {
+        peerDependencies: { "peer-lib": "^1.0.0" }
+      })
+    } },
+    "peer-lib": { versions: {
+      "1.9.0": make("peer-lib", "1.9.0", {
+        dependencies: { "peer-helper": "^1.0.0" }
+      })
+    } },
+    "peer-helper": { versions: {
+      "1.2.0": make("peer-helper", "1.2.0")
+    } }
+  };
+  const result = await resolveExternalInstallTree({
+    selected: [{ package: "host", version: "1.0.0" }],
+    external_dependencies: [{
+      from: { package: "host", version: "1.0.0" },
+      dependency: { name: "plugin", range: "1.0.0", kind: "runtime" }
+    }]
+  }, {
+    platform: "linux",
+    arch: "x64",
+    libc: "glibc",
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+
+  assert.equal(result.status, "constraints_satisfied");
+  assert.deepEqual(result.unresolved, []);
+  const peer = result.instances.find((item) => item.package === "peer-lib");
+  const helper = result.instances.find((item) => item.package === "peer-helper");
+  assert.equal(peer.install_path, "node_modules/host/node_modules/peer-lib");
+  assert.equal(helper.version, "1.2.0");
+  assert.equal(helper.install_path,
+    "node_modules/host/node_modules/peer-lib/node_modules/peer-helper");
+  const helperEdge = result.edges.find((edge) =>
+    edge.parent_package === "peer-lib" && edge.dependency.name === "peer-helper"
+  );
+  assert.equal(helperEdge.dependency.kind, "runtime");
+  assert.equal(helperEdge.target_install_path, helper.install_path);
+});
