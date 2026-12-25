@@ -436,7 +436,7 @@ test("matches npm warning-mode lookup with an incompatible ancestor peer provide
     assert.equal(pluginRequire("peer-lib"), "1.5.0");
     assert.equal(pluginRequire.resolve("peer-lib"), join(
       installDir,
-      "node_modules/host/node_modules/peer-lib/index.js"
+      "node_modules/peer-lib/index.js"
     ));
     assert.equal(createRequire(join(
       installDir, "node_modules/host/index.js"
