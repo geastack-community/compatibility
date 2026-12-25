@@ -316,9 +316,13 @@ export async function resolveExternalInstallTree(solution, options = {}) {
   // failure as the authoritative diagnostic instead of reporting a skip.
   const requiredSources = new Set(unresolved
     .filter((item) => item.from)
-    .map((item) => JSON.stringify([item.package, item.from.package, item.from.version])));
+    .map((item) => JSON.stringify([
+      item.package, item.range ?? null, item.from.package, item.from.version
+    ])));
   const effectiveSkipped = skipped.filter((item) =>
-    !item.from || !requiredSources.has(JSON.stringify([item.package, item.from.package, item.from.version]))
+    !item.from || !requiredSources.has(JSON.stringify([
+      item.package, item.range ?? null, item.from.package, item.from.version
+    ]))
   );
 
   return {
