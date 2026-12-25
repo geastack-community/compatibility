@@ -79,7 +79,7 @@ In the 2026-11-28 snapshot, `@geastack/engine@0.1.34` declares `@geastack/core@^
 ## Limits
 
 - The SemVer evaluator supports the documented subset in [Dependency graph](dependency-graph.md); unsupported syntax fails explicitly.
-- The internal solver still selects one version per internal package name. External npm packages are resolved in a separate post-solve stage; its current flat resolver also selects one version per package name and does not yet emulate npm's nested installation tree.
-- External optional dependencies are selected for the acquisition host's OS/CPU/libc and incompatible optional packages are recorded as skipped. See [External npm install tree](external-install-tree.md) for the planned multi-instance resolver.
+- The internal solver still selects one version per internal package name. External npm packages are resolved in a separate post-solve stage. The flat resolver selects one version per package name; the experimental `install-tree` resolver supports nested instances and Node-style ancestor lookup but does not reproduce npm Arborist's complete hoisting strategy.
+- External optional dependencies are selected for the acquisition host's OS/CPU/libc and incompatible optional packages are recorded as skipped. The install-tree resolver is opt-in with `--external-resolver install-tree`; the flat resolver remains the default until cross-platform and baseline comparisons are complete. See [External npm install tree](external-install-tree.md).
 - No source/API compatibility, tarball-to-tag provenance, ABI, build, link, or runtime validation is performed.
 - A successful solve is a dependency-consistent candidate set, not a verified compatibility set.
