@@ -858,3 +858,65 @@ test("resolves the narrowest peer range before a broad sibling peer range", asyn
   assert.equal(peer.install_path, "node_modules/host/node_modules/peer-lib");
   assert.equal(result.unresolved.length, 0);
 });
+
+
+test("selects one peer version satisfying every sibling request in a shared scope", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: "https://registry.npmjs.org/" + encodeURIComponent(name) + "/-/package-" + version + ".tgz",
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    "plugin-minimum": { versions: {
+      "1.0.0": make("plugin-minimum", "1.0.0", {
+        peerDependencies: { "peer-lib": ">=1.0.0" }
+      })
+    } },
+    "plugin-major": { versions: {
+      "1.0.0": make("plugin-major", "1.0.0", {
+        peerDependencies: { "peer-lib": "^1.0.0" }
+      })
+    } },
+    "peer-lib": { versions: {
+      "1.9.0": make("peer-lib", "1.9.0"),
+      "2.4.0": make("peer-lib", "2.4.0")
+    } }
+  };
+  const result = await resolveExternalInstallTree({
+    selected: [{ package: "host", version: "1.0.0" }],
+    external_dependencies: [
+      {
+        from: { package: "host", version: "1.0.0" },
+        dependency: { name: "plugin-minimum", range: "1.0.0", kind: "runtime" }
+      },
+      {
+        from: { package: "host", version: "1.0.0" },
+        dependency: { name: "plugin-major", range: "1.0.0", kind: "runtime" }
+      }
+    ]
+  }, {
+    platform: "linux",
+    arch: "x64",
+    libc: "glibc",
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+
+  assert.equal(result.status, "constraints_satisfied");
+  assert.equal(result.unresolved.length, 0);
+  const peers = result.instances.filter((item) => item.package === "peer-lib");
+  assert.equal(peers.length, 1);
+  assert.equal(peers[0].version, "1.9.0");
+  const peerEdges = result.edges.filter((edge) =>
+    edge.dependency.name === "peer-lib" && edge.dependency.kind === "peer"
+  );
+  assert.equal(peerEdges.length, 2);
+  assert.deepEqual(
+    new Set(peerEdges.map((edge) => edge.target_install_path)),
+    new Set(["node_modules/host/node_modules/peer-lib"])
+  );
+});
