@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { dirname, join, normalize, posix } from "node:path";
+import { posix } from "node:path";
 import { satisfiesRange, sortVersions } from "../semver.js";
 
 function compareText(left, right) {
@@ -83,6 +83,7 @@ export async function resolveExternalInstallTree(solution, options = {}) {
   const unresolved = [];
   const skipped = [];
   const pending = [];
+  const peerPending = [];
 
   const internal = new Map((solution.selected ?? []).map((item) => [
     item.package,
@@ -113,7 +114,8 @@ export async function resolveExternalInstallTree(solution, options = {}) {
       });
       return;
     }
-    pending.push({
+    const queue = dependency.kind === "peer" ? peerPending : pending;
+    queue.push({
       parent_install_path: parent.install_path,
       parent_instance_id: parent.instance_id ?? null,
       parent_package: parent.package,
@@ -133,14 +135,15 @@ export async function resolveExternalInstallTree(solution, options = {}) {
     enqueue(parent, dependency, item.from ?? null);
   }
 
-  while (pending.length > 0) {
-    pending.sort((a, b) =>
+  async function processQueue(queue) {
+  while (queue.length > 0) {
+    queue.sort((a, b) =>
       compareText(a.parent_install_path, b.parent_install_path) ||
       compareText(a.dependency.name, b.dependency.name) ||
       compareText(a.dependency.range, b.dependency.range) ||
       compareText(a.dependency.kind, b.dependency.kind)
     );
-    const request = pending.shift();
+    const request = queue.shift();
     const { name, range, kind } = request.dependency;
     const candidates = lookupPaths(request.parent_install_path, name);
     const available = candidates
@@ -280,6 +283,10 @@ export async function resolveExternalInstallTree(solution, options = {}) {
       });
     }
   }
+  }
+
+  await processQueue(pending);
+  await processQueue(peerPending);
 
   return {
     schema_version: 1,
