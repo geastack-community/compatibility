@@ -203,3 +203,159 @@ test("does not require an optional peer provider", async () => {
   assert.equal(result.unresolved.length, 0);
   assert.equal(result.edges.some((edge) => edge.dependency.kind === "peer"), false);
 });
+
+test("resolves peers from the nearest ancestor scope in a nested install tree", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-nested-peer-scope-"));
+  try {
+    const make = (name, version, extra = {}) => ({
+      ...extra,
+      dist: {
+        tarball: "https://registry.npmjs.org/" + encodeURIComponent(name) + "/-/package-" + version + ".tgz",
+        integrity: "sha512-YWJj"
+      }
+    });
+    const packuments = {
+      container: { versions: {
+        "1.0.0": make("container", "1.0.0", {
+          dependencies: { plugin: "1.0.0", "peer-lib": "^2.0.0" }
+        })
+      } },
+      plugin: { versions: {
+        "1.0.0": make("plugin", "1.0.0", {
+          peerDependencies: { "peer-lib": "^2.0.0" }
+        })
+      } },
+      "peer-lib": { versions: {
+        "1.5.0": make("peer-lib", "1.5.0"),
+        "2.4.0": make("peer-lib", "2.4.0")
+      } }
+    };
+    const result = await resolveExternalInstallTree({
+      selected: [{ package: "host", version: "1.0.0" }],
+      external_dependencies: [
+        {
+          from: { package: "host", version: "1.0.0" },
+          dependency: { name: "container", range: "1.0.0", kind: "runtime" }
+        },
+        {
+          from: { package: "host", version: "1.0.0" },
+          dependency: { name: "peer-lib", range: "1.5.0", kind: "runtime" }
+        }
+      ]
+    }, {
+      platform: "linux",
+      arch: "x64",
+      libc: "glibc",
+      fetchImpl: async (url) => ({
+        ok: true,
+        json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+      })
+    });
+
+    assert.equal(result.status, "constraints_satisfied");
+    const container = result.instances.find((item) => item.package === "container");
+    const plugin = result.instances.find((item) => item.package === "plugin");
+    const localPeer = result.instances.find((item) =>
+      item.package === "peer-lib" && item.version === "2.4.0"
+    );
+    const rootPeer = result.instances.find((item) =>
+      item.package === "peer-lib" && item.version === "1.5.0"
+    );
+    assert.equal(container.install_path, "node_modules/host/node_modules/container");
+    assert.equal(plugin.install_path,
+      "node_modules/host/node_modules/container/node_modules/plugin");
+    assert.equal(localPeer.install_path,
+      "node_modules/host/node_modules/container/node_modules/peer-lib");
+    assert.equal(rootPeer.install_path, "node_modules/host/node_modules/peer-lib");
+
+    const peerEdge = result.edges.find((edge) =>
+      edge.parent_package === "plugin" && edge.dependency.kind === "peer"
+    );
+    assert.equal(peerEdge.resolution, "ancestor_reuse");
+    assert.equal(peerEdge.target_install_path, localPeer.install_path);
+
+    for (const instance of result.instances) {
+      const packageDir = join(root, ...instance.install_path.split("/"));
+      await mkdir(packageDir, { recursive: true });
+      await writeFile(join(packageDir, "package.json"), JSON.stringify({
+        name: instance.package,
+        version: instance.version,
+        main: "index.js"
+      }));
+      const source = instance.package === "plugin"
+        ? "module.exports = require('peer-lib');"
+        : "module.exports = " + JSON.stringify(instance.version) + ";";
+      await writeFile(join(packageDir, "index.js"), source);
+    }
+
+    const pluginRequire = createRequire(join(
+      root,
+      "node_modules/host/node_modules/container/node_modules/plugin/index.js"
+    ));
+    assert.equal(pluginRequire("peer-lib"), "2.4.0");
+    assert.equal(pluginRequire.resolve("peer-lib"), join(
+      root,
+      "node_modules/host/node_modules/container/node_modules/peer-lib/index.js"
+    ));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("materialized external peers resolve selected internal package anchors in Node.js", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-internal-peer-anchor-"));
+  try {
+    const pluginManifest = {
+      peerDependencies: { "consumer-core": "^1.0.0" },
+      dist: {
+        tarball: "https://registry.npmjs.org/plugin/-/plugin-1.0.0.tgz",
+        integrity: "sha512-YWJj"
+      }
+    };
+    const result = await resolveExternalInstallTree({
+      selected: [
+        { package: "host", version: "1.0.0" },
+        { package: "consumer-core", version: "1.4.0" }
+      ],
+      external_dependencies: [{
+        from: { package: "host", version: "1.0.0" },
+        dependency: { name: "plugin", range: "1.0.0", kind: "runtime" }
+      }]
+    }, {
+      platform: "linux",
+      arch: "x64",
+      libc: "glibc",
+      fetchImpl: async () => ({
+        ok: true,
+        json: async () => ({ versions: { "1.0.0": pluginManifest } })
+      })
+    });
+
+    assert.equal(result.status, "constraints_satisfied");
+    const plugin = result.instances.find((item) => item.package === "plugin");
+    const peerEdge = result.edges.find((edge) =>
+      edge.parent_package === "plugin" && edge.dependency.kind === "peer"
+    );
+    assert.equal(peerEdge.resolution, "internal_anchor");
+    assert.equal(peerEdge.target_install_path, "node_modules/consumer-core");
+
+    const internalDir = join(root, "node_modules/consumer-core");
+    const pluginDir = join(root, ...plugin.install_path.split("/"));
+    await mkdir(internalDir, { recursive: true });
+    await mkdir(pluginDir, { recursive: true });
+    await writeFile(join(internalDir, "package.json"), JSON.stringify({
+      name: "consumer-core", version: "1.4.0", main: "index.js"
+    }));
+    await writeFile(join(internalDir, "index.js"), "module.exports = 'internal-core@1.4.0';");
+    await writeFile(join(pluginDir, "package.json"), JSON.stringify({
+      name: "plugin", version: "1.0.0", main: "index.js"
+    }));
+    await writeFile(join(pluginDir, "index.js"), "module.exports = require('consumer-core');");
+
+    const pluginRequire = createRequire(join(pluginDir, "index.js"));
+    assert.equal(pluginRequire("consumer-core"), "internal-core@1.4.0");
+    assert.equal(pluginRequire.resolve("consumer-core"), join(internalDir, "index.js"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
