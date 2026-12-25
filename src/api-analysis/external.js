@@ -472,4 +472,4 @@ function packageSegments(name) {
   return name.split("/");
 }
 
-export { resolveExternalInstallTree } from "./external-install-tree.js";
+export { resolveExternalInstallTree, acquireExternalInstallTreeArtifacts } from "./external-install-tree.js";
