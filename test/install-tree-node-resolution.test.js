@@ -77,6 +77,7 @@ test("materialized nested install trees follow Node's real ancestor resolution",
     const sharedTwo = resolveFrom("node_modules/b-parent/index.js", "shared");
     assert.equal(loadFrom(sharedOne, "helper"), "1.5.0");
     assert.equal(loadFrom(sharedTwo, "helper"), "1.5.0");
+    assert.equal(loadFrom("node_modules/b-parent/index.js", "helper"), "2.5.0");
 
     assert.equal(sharedOne.split(sep).slice(-4).join("/"), "a-parent/node_modules/shared/index.js");
     assert.equal(sharedTwo.split(sep).slice(-4).join("/"), "b-parent/node_modules/shared/index.js");
