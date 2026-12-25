@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { resolveExternalInstallTree } from "../src/api-analysis/external-install-tree.js";
@@ -519,6 +521,107 @@ test("npm does not auto-install an optional peer provider", async () => {
       { code: "ENOENT" }
     );
   } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test("npm auto-installs a missing required peer from the configured registry", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-npm-auto-peer-"));
+  const packagesDir = join(root, "packages");
+  const tarballsDir = join(root, "tarballs");
+  const installDir = join(root, "consumer");
+  await mkdir(packagesDir, { recursive: true });
+  await mkdir(tarballsDir, { recursive: true });
+  await mkdir(installDir, { recursive: true });
+  let server;
+
+  const pack = async (name, version, manifest = {}) => {
+    const directory = join(packagesDir, name);
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, "package.json"), JSON.stringify({
+      name, version, main: "index.js", ...manifest
+    }, null, 2));
+    await writeFile(join(directory, "index.js"), "module.exports = " + JSON.stringify(version) + ";");
+    const result = await execFile("npm", [
+      "pack", "--json", "--pack-destination", tarballsDir
+    ], {
+      cwd: directory,
+      timeout: 120_000,
+      maxBuffer: 8 * 1024 * 1024,
+      env: { ...process.env, npm_config_update_notifier: "false" }
+    });
+    return join(tarballsDir, JSON.parse(result.stdout)[0].filename);
+  };
+
+  try {
+    const peerTarball = await pack("peer-lib", "2.4.0");
+    const peerBytes = await readFile(peerTarball);
+    const integrity = "sha512-" + createHash("sha512").update(peerBytes).digest("base64");
+    const pluginTarball = await pack("plugin", "1.0.0", {
+      peerDependencies: { "peer-lib": "^2.0.0" }
+    });
+
+    server = createServer((request, response) => {
+      if (request.method === "GET" && request.url === "/peer-lib") {
+        const base = "http://127.0.0.1:" + server.address().port;
+        response.writeHead(200, { "content-type": "application/vnd.npm.install-v1+json" });
+        response.end(JSON.stringify({
+          name: "peer-lib",
+          "dist-tags": { latest: "2.4.0" },
+          versions: {
+            "2.4.0": {
+              name: "peer-lib",
+              version: "2.4.0",
+              dist: {
+                tarball: base + "/peer-lib/-/peer-lib-2.4.0.tgz",
+                integrity
+              }
+            }
+          }
+        }));
+        return;
+      }
+      if (request.method === "GET" && request.url === "/peer-lib/-/peer-lib-2.4.0.tgz") {
+        response.writeHead(200, { "content-type": "application/octet-stream" });
+        response.end(peerBytes);
+        return;
+      }
+      response.writeHead(404);
+      response.end("not found");
+    });
+    await new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const registry = "http://127.0.0.1:" + server.address().port;
+
+    await writeFile(join(installDir, "package.json"), JSON.stringify({
+      name: "npm-auto-peer-fixture",
+      version: "1.0.0",
+      private: true,
+      dependencies: { plugin: "file:" + pluginTarball }
+    }, null, 2));
+    await execFile("npm", [
+      "install", "--registry=" + registry, "--ignore-scripts", "--no-audit",
+      "--no-fund", "--package-lock=false"
+    ], {
+      cwd: installDir,
+      timeout: 120_000,
+      maxBuffer: 8 * 1024 * 1024,
+      env: { ...process.env, npm_config_update_notifier: "false" }
+    });
+
+    const pluginEntry = join(installDir, "node_modules/plugin/index.js");
+    const pluginRequire = createRequire(pluginEntry);
+    assert.equal(pluginRequire("peer-lib"), "2.4.0");
+    assert.equal(pluginRequire.resolve("peer-lib"), join(
+      installDir, "node_modules/peer-lib/index.js"
+    ));
+  } finally {
+    if (server?.listening) {
+      await new Promise((resolve) => server.close(resolve));
+    }
     await rm(root, { recursive: true, force: true });
   }
 });
