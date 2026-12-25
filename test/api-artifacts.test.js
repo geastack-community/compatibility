@@ -713,3 +713,77 @@ test("acquires nested external install tree artifacts with verified integrity", 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+
+test("acquireSelectedArtifacts can opt into the nested external install tree", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-artifact-tree-mode-"));
+  try {
+    const internalRoot = join(root, "internal");
+    const externalRoot = join(root, "external");
+    const internalArchive = join(root, "consumer.tgz");
+    const externalArchive = join(root, "nested-dep.tgz");
+    const outputRoot = join(root, "artifacts");
+    await mkdir(internalRoot);
+    await mkdir(externalRoot);
+    await writeFile(join(internalRoot, "package.json"), JSON.stringify({
+      name: "consumer", version: "1.0.0", type: "module"
+    }));
+    await writeFile(join(externalRoot, "package.json"), JSON.stringify({
+      name: "nested-dep", version: "2.0.0", type: "module"
+    }));
+    await execFile("tar", ["-czf", internalArchive, "-C", root, "internal"]);
+    await execFile("tar", ["-czf", externalArchive, "-C", root, "external"]);
+    const internalBytes = await readFile(internalArchive);
+    const externalBytes = await readFile(externalArchive);
+    const internalIntegrity = "sha512-" + createHash("sha512").update(internalBytes).digest("base64");
+    const externalIntegrity = "sha512-" + createHash("sha512").update(externalBytes).digest("base64");
+    const internalUrl = "https://registry.npmjs.org/consumer/-/consumer-1.0.0.tgz";
+    const externalUrl = "https://registry.npmjs.org/nested-dep/-/nested-dep-2.0.0.tgz";
+    const solution = {
+      status: "constraints_satisfied",
+      selected: [{
+        package: "consumer", version: "1.0.0",
+        dist: { tarball: internalUrl, integrity: internalIntegrity }
+      }],
+      external_dependencies: [{
+        from: { package: "consumer", version: "1.0.0" },
+        dependency: { name: "nested-dep", range: "2.0.0", kind: "runtime" }
+      }]
+    };
+
+    const result = await acquireSelectedArtifacts(solution, {
+      outputDir: outputRoot,
+      externalResolver: "install-tree",
+      fetchImpl: async (url) => {
+        const value = String(url);
+        if (value.includes("/consumer/-/")) {
+          return {
+            ok: true, status: 200, url: internalUrl,
+            arrayBuffer: async () => internalBytes.buffer.slice(internalBytes.byteOffset, internalBytes.byteOffset + internalBytes.byteLength)
+          };
+        }
+        if (value.includes("/nested-dep/-/")) {
+          return {
+            ok: true, status: 200, url: externalUrl,
+            arrayBuffer: async () => externalBytes.buffer.slice(externalBytes.byteOffset, externalBytes.byteOffset + externalBytes.byteLength)
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({ versions: { "2.0.0": {
+            dist: { tarball: externalUrl, integrity: externalIntegrity }
+          } } })
+        };
+      }
+    });
+
+    assert.equal(result.status, "artifacts_acquired");
+    assert.equal(result.external_packages.length, 0);
+    assert.equal(result.external_install_tree_packages.length, 1);
+    assert.equal(result.external_install_tree_edges.length, 1);
+    assert.equal(result.external_install_tree_packages[0].install_path,
+      "node_modules/consumer/node_modules/nested-dep");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
