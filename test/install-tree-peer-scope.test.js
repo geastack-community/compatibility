@@ -977,3 +977,70 @@ test("reports every sibling peer constraint when their ranges have no common ver
   );
   assert.ok(result.unresolved.every((item) => item.status === "no_matching_verified_version"));
 });
+
+test("checks each sibling peer range against an existing shared provider", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: "https://registry.npmjs.org/" + encodeURIComponent(name) + "/-/package-" + version + ".tgz",
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    "plugin-v1": { versions: {
+      "1.0.0": make("plugin-v1", "1.0.0", {
+        peerDependencies: { "peer-lib": "^1.0.0" }
+      })
+    } },
+    "plugin-v2": { versions: {
+      "1.0.0": make("plugin-v2", "1.0.0", {
+        peerDependencies: { "peer-lib": "^2.0.0" }
+      })
+    } },
+    "peer-lib": { versions: {
+      "1.9.0": make("peer-lib", "1.9.0"),
+      "2.4.0": make("peer-lib", "2.4.0")
+    } }
+  };
+  const result = await resolveExternalInstallTree({
+    selected: [{ package: "host", version: "1.0.0" }],
+    external_dependencies: [
+      {
+        from: { package: "host", version: "1.0.0" },
+        dependency: { name: "plugin-v1", range: "1.0.0", kind: "runtime" }
+      },
+      {
+        from: { package: "host", version: "1.0.0" },
+        dependency: { name: "plugin-v2", range: "1.0.0", kind: "runtime" }
+      },
+      {
+        from: { package: "host", version: "1.0.0" },
+        dependency: { name: "peer-lib", range: "1.9.0", kind: "runtime" }
+      }
+    ]
+  }, {
+    platform: "linux",
+    arch: "x64",
+    libc: "glibc",
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+
+  assert.equal(result.status, "partial");
+  const provider = result.instances.find((item) => item.package === "peer-lib");
+  assert.equal(provider.version, "1.9.0");
+  assert.equal(provider.install_path, "node_modules/host/node_modules/peer-lib");
+  const resolvedPeerEdges = result.edges.filter((edge) =>
+    edge.dependency.name === "peer-lib" && edge.dependency.kind === "peer"
+  );
+  assert.equal(resolvedPeerEdges.length, 1);
+  assert.equal(resolvedPeerEdges[0].parent_package, "plugin-v1");
+  assert.equal(resolvedPeerEdges[0].target_install_path, provider.install_path);
+  assert.equal(result.unresolved.length, 1);
+  assert.equal(result.unresolved[0].status, "incompatible_peer_provider");
+  assert.equal(result.unresolved[0].range, "^2.0.0");
+  assert.equal(result.unresolved[0].selected_version, "1.9.0");
+  assert.equal(result.instances.filter((item) => item.package === "peer-lib").length, 1);
+});
