@@ -612,3 +612,39 @@ test("terminates external dependency cycles through ancestor instance reuse", as
   assert.ok(result.edges.some((edge) => edge.dependency.name === "alpha" && edge.resolution === "ancestor_reuse"));
   assert.deepEqual(result.unresolved, []);
 });
+
+
+test("resolves required external peer dependencies from selected internal package anchors", async () => {
+  const plugin = {
+    peerDependencies: { "consumer-core": "^1.0.0" },
+    dist: {
+      tarball: "https://registry.npmjs.org/plugin/-/plugin-1.0.0.tgz",
+      integrity: "sha512-YWJj"
+    }
+  };
+  const { resolveExternalInstallTree } = await import("../src/api-analysis/external-install-tree.js");
+  const result = await resolveExternalInstallTree({
+    selected: [
+      { package: "consumer", version: "1.0.0" },
+      { package: "consumer-core", version: "1.4.0" }
+    ],
+    external_dependencies: [{
+      from: { package: "consumer", version: "1.0.0" },
+      dependency: { name: "plugin", range: "1.0.0", kind: "runtime" }
+    }]
+  }, {
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ versions: { "1.0.0": plugin } })
+    })
+  });
+
+  assert.equal(result.status, "constraints_satisfied");
+  assert.equal(result.instances.length, 1);
+  assert.ok(result.edges.some((edge) =>
+    edge.dependency.name === "consumer-core" &&
+    edge.resolution === "internal_anchor" &&
+    edge.target_version === "1.4.0"
+  ));
+  assert.deepEqual(result.unresolved, []);
+});
