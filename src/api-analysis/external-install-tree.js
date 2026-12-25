@@ -183,7 +183,27 @@ export async function resolveExternalInstallTree(solution, options = {}) {
       const internalProvider = existingPath ? internalByPath.get(existingPath) : null;
       const existingVersion = available?.version ?? internalProvider?.version;
 
-      if (typeof existingVersion === "string") {
+      if (kind !== "peer" && typeof existingVersion === "string" &&
+        satisfiesRange(existingVersion, range) === true) {
+        if (available && !available.dependency_kinds.includes(kind)) {
+          available.dependency_kinds.push(kind);
+          available.dependency_kinds.sort(compareText);
+        }
+        edges.push({
+          parent_instance_id: request.parent_instance_id,
+          parent_package: request.parent_package,
+          parent_version: request.parent_version,
+          dependency: { name, range, kind },
+          target_instance_id: available?.instance_id ?? null,
+          target_package: available?.package ?? internalProvider.package,
+          target_version: available?.version ?? internalProvider.version,
+          target_install_path: available?.install_path ?? internalProvider.install_path,
+          resolution: internalProvider ? "internal_anchor" : "ancestor_reuse"
+        });
+        continue;
+      }
+
+      if (kind === "peer" && typeof existingVersion === "string") {
         for (const peerRequest of requests) {
           const peerRange = peerRequest.dependency.range;
           if (satisfiesRange(existingVersion, peerRange) === true) {
