@@ -1,7 +1,7 @@
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
-import { cp, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const execFile = promisify(execFileCallback);
@@ -94,8 +94,29 @@ async function copyPackage(item, nodeModulesRoot, artifactRoot, label, workspace
     destination = join(nodeModulesRoot, ...segments);
   }
   await mkdir(dirname(destination), { recursive: true });
+  const existing = await stat(destination).catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (existing) {
+    if (!existing.isDirectory()) {
+      throw new Error(`${label} install path is occupied by a non-directory: ${item.install_path ?? item.package}`);
+    }
+    let existingManifest = null;
+    try {
+      existingManifest = JSON.parse(await readFile(join(destination, "package.json"), "utf8"));
+    } catch (error) {
+      if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
+    }
+    if (existingManifest?.name === item.package && existingManifest?.version === item.version) {
+      return { package: item.package, version: item.version, path: destination, reused: true };
+    }
+    // A parent package archive may contain a bundled node_modules tree. The
+    // solver's exact resolved instance takes precedence at its install path.
+    await rm(destination, { recursive: true, force: true });
+  }
   await cp(physicalSource, destination, { recursive: true, errorOnExist: true, force: false });
-  return { package: item.package, version: item.version, path: destination };
+  return { package: item.package, version: item.version, path: destination, reused: false };
 }
 
 async function materializeWorkspace({ artifacts, plan, workspaceDir }) {
