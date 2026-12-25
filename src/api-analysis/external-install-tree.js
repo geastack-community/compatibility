@@ -145,12 +145,19 @@ export async function resolveExternalInstallTree(solution, options = {}) {
 
   async function processQueue(queue) {
   while (queue.length > 0) {
-    queue.sort((a, b) =>
-      compareText(a.parent_install_path, b.parent_install_path) ||
-      compareText(a.dependency.name, b.dependency.name) ||
-      compareText(a.dependency.range, b.dependency.range) ||
-      compareText(a.dependency.kind, b.dependency.kind)
-    );
+    queue.sort((a, b) => {
+      if (queue === peerPending) {
+        // Process more restrictive peer ranges first so a broad sibling peer
+        // request cannot prematurely choose a version that blocks a narrower
+        // request in the same installation scope.
+        const rangePriority = b.dependency.range.length - a.dependency.range.length;
+        if (rangePriority !== 0) return rangePriority;
+      }
+      return compareText(a.parent_install_path, b.parent_install_path) ||
+        compareText(a.dependency.name, b.dependency.name) ||
+        compareText(a.dependency.range, b.dependency.range) ||
+        compareText(a.dependency.kind, b.dependency.kind);
+    });
     const request = queue.shift();
     const { name, range, kind } = request.dependency;
     const lookupCandidates = lookupPaths(request.parent_install_path, name);
