@@ -89,6 +89,7 @@ export async function resolveExternalInstallTree(solution, options = {}) {
     item.package,
     { package: item.package, version: item.version, install_path: packageInstallPath(item.package) }
   ]));
+  const internalByPath = new Map([...internal.values()].map((item) => [item.install_path, item]));
 
   async function packument(name) {
     if (!metadataCache.has(name)) {
@@ -146,19 +147,26 @@ export async function resolveExternalInstallTree(solution, options = {}) {
     const request = queue.shift();
     const { name, range, kind } = request.dependency;
     const candidates = lookupPaths(request.parent_install_path, name);
-    const available = candidates
-      .map((installPath) => instances.get(installPath))
-      .find((instance) => instance && satisfiesRange(instance.version, range) === true);
+    const availablePath = candidates.find((installPath) => {
+      const instance = instances.get(installPath);
+      const internalPackage = internalByPath.get(installPath);
+      const version = instance?.version ?? internalPackage?.version;
+      return typeof version === "string" && satisfiesRange(version, range) === true;
+    });
+    const available = availablePath ? instances.get(availablePath) : null;
+    const internalProvider = availablePath ? internalByPath.get(availablePath) : null;
 
-    if (available) {
+    if (available || internalProvider) {
       edges.push({
         parent_instance_id: request.parent_instance_id,
         parent_package: request.parent_package,
         parent_version: request.parent_version,
         dependency: { name, range, kind },
-        target_instance_id: available.instance_id,
-        target_install_path: available.install_path,
-        resolution: "ancestor_reuse"
+        target_instance_id: available?.instance_id ?? null,
+        target_package: available?.package ?? internalProvider.package,
+        target_version: available?.version ?? internalProvider.version,
+        target_install_path: available?.install_path ?? internalProvider.install_path,
+        resolution: internalProvider ? "internal_anchor" : "ancestor_reuse"
       });
       continue;
     }
