@@ -430,19 +430,88 @@ test("matches npm peer placement for a nearest nested provider", async () => {
     ], installDir);
 
     const pluginEntry = join(
-      installDir, "node_modules/container/node_modules/plugin/index.js"
+      installDir, "node_modules/host/node_modules/container/node_modules/plugin/index.js"
     );
     const pluginRequire = createRequire(pluginEntry);
     assert.equal(pluginRequire("peer-lib"), "2.4.0");
     assert.equal(pluginRequire.resolve("peer-lib"), join(
       installDir,
-      "node_modules/container/node_modules/peer-lib/index.js"
+      "node_modules/host/node_modules/container/node_modules/peer-lib/index.js"
     ));
     assert.equal(createRequire(join(
       installDir, "node_modules/host/index.js"
     )).resolve("peer-lib"), join(
-      installDir, "node_modules/peer-lib/index.js"
+      installDir, "node_modules/host/node_modules/peer-lib/index.js"
     ));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test("npm strict peer mode rejects an incompatible direct provider", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-npm-peer-conflict-"));
+  const packagesDir = join(root, "packages");
+  const tarballsDir = join(root, "tarballs");
+  const installDir = join(root, "consumer");
+  await mkdir(packagesDir, { recursive: true });
+  await mkdir(tarballsDir, { recursive: true });
+  await mkdir(installDir, { recursive: true });
+
+  const pack = async (name, version, manifest) => {
+    const directory = join(packagesDir, name);
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, "package.json"), JSON.stringify({
+      name, version, ...manifest
+    }, null, 2));
+    await writeFile(join(directory, "index.js"), "module.exports = " + JSON.stringify(version) + ";");
+    const result = await execFile("npm", [
+      "pack", "--json", "--pack-destination", tarballsDir
+    ], {
+      cwd: directory,
+      timeout: 120_000,
+      maxBuffer: 8 * 1024 * 1024,
+      env: { ...process.env, npm_config_update_notifier: "false" }
+    });
+    return join(tarballsDir, JSON.parse(result.stdout)[0].filename);
+  };
+
+  try {
+    const peerV1 = await pack("peer-lib-v1", "1.5.0", { name: "peer-lib" });
+    const plugin = await pack("plugin", "1.0.0", {
+      name: "plugin",
+      peerDependencies: { "peer-lib": "^2.0.0" }
+    });
+    const host = await pack("host", "1.0.0", {
+      name: "host",
+      dependencies: {
+        plugin: "file:" + plugin,
+        "peer-lib": "file:" + peerV1
+      }
+    });
+    await writeFile(join(installDir, "package.json"), JSON.stringify({
+      name: "npm-peer-conflict-fixture",
+      version: "1.0.0",
+      private: true,
+      dependencies: { host: "file:" + host }
+    }, null, 2));
+
+    await assert.rejects(
+      execFile("npm", [
+        "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
+        "--package-lock=false", "--strict-peer-deps"
+      ], {
+        cwd: installDir,
+        timeout: 120_000,
+        maxBuffer: 8 * 1024 * 1024,
+        env: { ...process.env, npm_config_update_notifier: "false" }
+      }),
+      (error) => {
+        const output = String(error.stderr || error.stdout || error.message);
+        assert.match(output, /ERESOLVE|peer dependency/i);
+        return true;
+      }
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
