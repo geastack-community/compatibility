@@ -441,7 +441,7 @@ test("matches npm warning-mode lookup with an incompatible ancestor peer provide
     assert.equal(createRequire(join(
       installDir, "node_modules/host/index.js"
     )).resolve("peer-lib"), join(
-      installDir, "node_modules/host/node_modules/peer-lib/index.js"
+      installDir, "node_modules/peer-lib/index.js"
     ));
   } finally {
     await rm(root, { recursive: true, force: true });
