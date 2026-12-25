@@ -202,3 +202,48 @@ test("preserves host platform and skipped optional dependency evidence in integr
   assert.deepEqual(result.external_platform, artifacts.external_platform);
   assert.deepEqual(result.skipped_optional_dependencies, artifacts.external_skipped);
 });
+
+
+test("materializes nested external install paths without flattening package instances", async (t) => {
+  const { root, solution, artifacts } = await fixture(t);
+  const treeRoot = join(artifacts.output_root, "_external-tree");
+  const nestedRoot = join(treeRoot, "node_modules", "example-package", "node_modules", "nested-dep");
+  await mkdir(nestedRoot, { recursive: true });
+  await writeFile(join(nestedRoot, "package.json"), JSON.stringify({
+    name: "nested-dep", version: "2.0.0", type: "module", exports: "./index.js"
+  }));
+  await writeFile(join(nestedRoot, "index.js"), "export const marker = 'nested-instance';\n");
+  await writeFile(join(artifacts.packages[0].path, "package.json"), JSON.stringify({
+    name: "example-package", version: "1.2.3", type: "module",
+    dependencies: { "nested-dep": "^2.0.0" }
+  }));
+  await writeFile(join(artifacts.packages[0].path, "index.js"),
+    "import { marker } from 'nested-dep'; export { marker };\n");
+
+  artifacts.external_install_tree_root = treeRoot;
+  artifacts.external_install_tree_packages = [{
+    package: "nested-dep",
+    version: "2.0.0",
+    install_path: "node_modules/example-package/node_modules/nested-dep",
+    path: nestedRoot
+  }];
+
+  const result = await validateIntegration({
+    solution, artifacts, workspaceDir: join(root, "workspace"),
+    plan: {
+      schema_version: 1,
+      files: {
+        "package.json": JSON.stringify({ private: true, type: "module" }),
+        "src/runtime.mjs": "import assert from 'node:assert/strict'; import { marker } from 'example-package'; assert.equal(marker, 'nested-instance');\n"
+      },
+      typescript_projects: [],
+      runtime_commands: [{ executable: "node", args: ["src/runtime.mjs"] }]
+    }
+  });
+
+  assert.equal(result.status, "integration_passed");
+  assert.equal(result.runtime_commands[0].status, "passed");
+  assert.ok(result.packages.some((item) =>
+    item.path.endsWith("node_modules/example-package/node_modules/nested-dep")
+  ));
+});
