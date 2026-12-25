@@ -11,7 +11,7 @@ import {
   validateArchiveEntries,
   verifyTarballIntegrity
 } from "../src/api-analysis/artifacts.js";
-import { acquireExternalArtifacts, resolveExternalPackages } from "../src/api-analysis/external.js";
+import { acquireExternalArtifacts, resolveExternalPackages, acquireExternalInstallTreeArtifacts } from "../src/api-analysis/external.js";
 
 const execFile = promisify(execFileCallback);
 
@@ -236,6 +236,640 @@ test("downloads and verifies external npm artifacts into a separate artifact tre
       await realpath(join(outputRoot, "node_modules", "external-package")),
       await realpath(join(outputRoot, "_external", "external-package"))
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test("resolves only optional dependencies compatible with the selected host platform", async () => {
+  const packuments = {
+    rolldown: {
+      versions: {
+        "1.3.4": {
+          optionalDependencies: {
+            "host-binding": "1.3.4",
+            "other-os-binding": "1.3.4",
+            "other-cpu-binding": "1.3.4"
+          },
+          dist: {
+            tarball: "https://registry.npmjs.org/rolldown/-/rolldown-1.3.4.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    },
+    "host-binding": {
+      versions: {
+        "1.3.4": {
+          os: ["linux"],
+          cpu: ["x64"],
+          libc: ["glibc"],
+          dist: {
+            tarball: "https://registry.npmjs.org/host-binding/-/host-binding-1.3.4.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    },
+    "other-os-binding": {
+      versions: {
+        "1.3.4": {
+          os: ["darwin"],
+          cpu: ["arm64"],
+          dist: {
+            tarball: "https://registry.npmjs.org/other-os-binding/-/other-os-binding-1.3.4.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    },
+    "other-cpu-binding": {
+      versions: {
+        "1.3.4": {
+          os: ["linux"],
+          cpu: ["arm64"],
+          dist: {
+            tarball: "https://registry.npmjs.org/other-cpu-binding/-/other-cpu-binding-1.3.4.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    }
+  };
+  const solution = {
+    external_dependencies: [{
+      from: { package: "consumer", version: "1.0.0" },
+      dependency: { name: "rolldown", range: "1.3.4", kind: "runtime" }
+    }]
+  };
+  const result = await resolveExternalPackages(solution, {
+    platform: "linux",
+    arch: "x64",
+    libc: "glibc",
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+
+  assert.deepEqual(result.platform, { os: "linux", cpu: "x64", libc: "glibc" });
+  assert.deepEqual(result.packages.map((item) => item.package), ["host-binding", "rolldown"]);
+  assert.deepEqual(result.skipped.map((item) => [item.package, item.status]), [
+    ["other-cpu-binding", "optional_platform_incompatible"],
+    ["other-os-binding", "optional_platform_incompatible"]
+  ]);
+  assert.deepEqual(result.unresolved, []);
+});
+
+test("honors negated npm os and cpu selectors for optional dependencies", async () => {
+  const packuments = {
+    "portable-package": {
+      versions: {
+        "1.0.0": {
+          optionalDependencies: { "excluded-binding": "1.0.0" },
+          dist: {
+            tarball: "https://registry.npmjs.org/portable-package/-/portable-package-1.0.0.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    },
+    "excluded-binding": {
+      versions: {
+        "1.0.0": {
+          os: ["!linux"],
+          cpu: ["!x64"],
+          dist: {
+            tarball: "https://registry.npmjs.org/excluded-binding/-/excluded-binding-1.0.0.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    }
+  };
+  const solution = {
+    external_dependencies: [{
+      from: { package: "consumer", version: "1.0.0" },
+      dependency: { name: "portable-package", range: "1.0.0", kind: "runtime" }
+    }]
+  };
+  const result = await resolveExternalPackages(solution, {
+    platform: "linux",
+    arch: "x64",
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.equal(result.packages[0].package, "portable-package");
+  assert.equal(result.skipped[0].package, "excluded-binding");
+});
+
+
+test("does not select libc-specific optional dependencies when host libc is unknown", async () => {
+  const packuments = {
+    "portable-package": {
+      versions: {
+        "1.0.0": {
+          optionalDependencies: { "glibc-binding": "1.0.0" },
+          dist: {
+            tarball: "https://registry.npmjs.org/portable-package/-/portable-package-1.0.0.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    },
+    "glibc-binding": {
+      versions: {
+        "1.0.0": {
+          os: ["linux"],
+          cpu: ["x64"],
+          libc: ["glibc"],
+          dist: {
+            tarball: "https://registry.npmjs.org/glibc-binding/-/glibc-binding-1.0.0.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    }
+  };
+  const solution = {
+    external_dependencies: [{
+      from: { package: "consumer", version: "1.0.0" },
+      dependency: { name: "portable-package", range: "1.0.0", kind: "runtime" }
+    }]
+  };
+  const result = await resolveExternalPackages(solution, {
+    platform: "linux",
+    arch: "x64",
+    libc: null,
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+
+  assert.deepEqual(result.platform, { os: "linux", cpu: "x64", libc: null });
+  assert.deepEqual(result.packages.map((item) => item.package), ["portable-package"]);
+  assert.deepEqual(result.skipped.map((item) => [item.package, item.status]), [
+    ["glibc-binding", "optional_platform_incompatible"]
+  ]);
+});
+
+
+test("reselects an external package when a later parent adds a compatible exact constraint", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`,
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    "a-parent": { versions: { "1.0.0": make("a-parent", "1.0.0", { dependencies: { debug: "^4.3.1" } }) } },
+    "z-parent": { versions: { "1.0.0": make("z-parent", "1.0.0", { dependencies: { debug: "4.4.0" } }) } },
+    debug: { versions: {
+      "4.4.0": make("debug", "4.4.0"),
+      "4.4.3": make("debug", "4.4.3")
+    } }
+  };
+  const result = await resolveExternalPackages({
+    external_dependencies: [
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "a-parent", range: "1.0.0", kind: "runtime" } },
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "z-parent", range: "1.0.0", kind: "runtime" } }
+    ]
+  }, {
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.equal(result.packages.find((item) => item.package === "debug")?.version, "4.4.0");
+  assert.deepEqual(result.unresolved, []);
+});
+
+test("records a tarball-only platform mismatch as a skipped optional dependency", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-optional-platform-"));
+  try {
+    const packageRoot = join(root, "package");
+    const archive = join(root, "optional.tgz");
+    const outputRoot = join(root, "artifacts");
+    await mkdir(packageRoot);
+    await writeFile(join(packageRoot, "package.json"), JSON.stringify({
+      name: "optional-binding", version: "1.0.0", os: ["linux"], cpu: ["x64"], libc: ["musl"]
+    }));
+    await writeFile(join(packageRoot, "index.js"), "export {}\\n");
+    await execFile("tar", ["-czf", archive, "-C", root, "package"]);
+    const bytes = await readFile(archive);
+    const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
+    const tarball = "https://registry.npmjs.org/optional-binding/-/optional-binding-1.0.0.tgz";
+    const result = await acquireExternalArtifacts({
+      external_dependencies: [{
+        from: { package: "parent", version: "1.0.0" },
+        dependency: { name: "optional-binding", range: "1.0.0", kind: "optional" }
+      }]
+    }, {
+      outputDir: outputRoot,
+      platform: "linux",
+      arch: "x64",
+      libc: "glibc",
+      fetchImpl: async (url) => String(url).includes("/-/") ? ({
+        ok: true, status: 200, url: tarball,
+        arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+      }) : ({
+        ok: true,
+        json: async () => ({ versions: { "1.0.0": { dist: { tarball, integrity } } } })
+      })
+    });
+    assert.equal(result.packages.length, 0);
+    assert.equal(result.unresolved.length, 0);
+    assert.equal(result.skipped[0].package, "optional-binding");
+    assert.equal(result.skipped[0].status, "optional_platform_incompatible");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test("expands dependencies from a replacement external package version", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`,
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    "a-parent": { versions: { "1.0.0": make("a-parent", "1.0.0", {
+      dependencies: { switchable: "^1.0.0" }
+    }) } },
+    "z-parent": { versions: { "1.0.0": make("z-parent", "1.0.0", {
+      dependencies: { switchable: "1.0.0" }
+    }) } },
+    switchable: { versions: {
+      "1.0.0": make("switchable", "1.0.0", { dependencies: { "new-transitive": "1.0.0" } }),
+      "1.1.0": make("switchable", "1.1.0", { dependencies: { "old-transitive": "1.0.0" } })
+    } },
+    "old-transitive": { versions: { "1.0.0": make("old-transitive", "1.0.0") } },
+    "new-transitive": { versions: { "1.0.0": make("new-transitive", "1.0.0") } }
+  };
+  const result = await resolveExternalPackages({
+    external_dependencies: [
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "a-parent", range: "1.0.0", kind: "runtime" } },
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "z-parent", range: "1.0.0", kind: "runtime" } }
+    ]
+  }, {
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.equal(result.packages.find((item) => item.package === "switchable")?.version, "1.0.0");
+  assert.ok(result.packages.some((item) => item.package === "new-transitive"));
+  assert.ok(!result.packages.some((item) => item.package === "old-transitive"));
+  assert.deepEqual(result.unresolved, []);
+});
+
+
+test("builds nested instances for conflicting external versions and reuses a compatible ancestor", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`,
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    shared: { versions: {
+      "1.0.0": make("shared", "1.0.0", { dependencies: { helper: "^1.0.0" } }),
+      "2.0.0": make("shared", "2.0.0", { dependencies: { helper: "^1.0.0" } })
+    } },
+    helper: { versions: {
+      "1.5.0": make("helper", "1.5.0"),
+      "2.5.0": make("helper", "2.5.0")
+    } }
+  };
+  const result = await (await import("../src/api-analysis/external-install-tree.js"))
+    .resolveExternalInstallTree({
+      selected: [
+        { package: "a-parent", version: "1.0.0" },
+        { package: "b-parent", version: "1.0.0" }
+      ],
+      external_dependencies: [
+        { from: { package: "a-parent", version: "1.0.0" }, dependency: { name: "shared", range: "^1.0.0", kind: "runtime" } },
+        { from: { package: "a-parent", version: "1.0.0" }, dependency: { name: "helper", range: "^1.0.0", kind: "runtime" } },
+        { from: { package: "b-parent", version: "1.0.0" }, dependency: { name: "shared", range: "^2.0.0", kind: "runtime" } },
+        { from: { package: "b-parent", version: "1.0.0" }, dependency: { name: "helper", range: "^2.0.0", kind: "runtime" } }
+      ]
+    }, {
+      platform: "linux",
+      arch: "x64",
+      libc: "glibc",
+      fetchImpl: async (url) => ({
+        ok: true,
+        json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+      })
+    });
+
+  assert.equal(result.status, "constraints_satisfied");
+  assert.deepEqual(result.instances.map((item) => [item.package, item.version, item.install_path]), [
+    ["helper", "1.5.0", "node_modules/a-parent/node_modules/helper"],
+    ["shared", "1.0.0", "node_modules/a-parent/node_modules/shared"],
+    ["helper", "2.5.0", "node_modules/b-parent/node_modules/helper"],
+    ["shared", "2.0.0", "node_modules/b-parent/node_modules/shared"],
+    ["helper", "1.5.0", "node_modules/b-parent/node_modules/shared/node_modules/helper"]
+  ]);
+  const sharedOne = result.instances.find((item) => item.package === "shared" && item.version === "1.0.0");
+  const helperEdge = result.edges.find((item) => item.parent_instance_id === sharedOne.instance_id && item.dependency.name === "helper");
+  assert.equal(helperEdge.resolution, "ancestor_reuse");
+  assert.equal(helperEdge.target_install_path, "node_modules/a-parent/node_modules/helper");
+  const sharedTwo = result.instances.find((item) => item.package === "shared" && item.version === "2.0.0");
+  const nestedHelperEdge = result.edges.find((item) =>
+    item.parent_instance_id === sharedTwo.instance_id && item.dependency.name === "helper"
+  );
+  assert.equal(nestedHelperEdge.resolution, "installed");
+  assert.equal(nestedHelperEdge.target_install_path,
+    "node_modules/b-parent/node_modules/shared/node_modules/helper");
+  assert.deepEqual(result.unresolved, []);
+});
+
+test("terminates external dependency cycles through ancestor instance reuse", async () => {
+  const make = (name, version, dependencies = {}) => ({
+    dependencies,
+    dist: {
+      tarball: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`,
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    alpha: { versions: { "1.0.0": make("alpha", "1.0.0", { beta: "1.0.0" }) } },
+    beta: { versions: { "1.0.0": make("beta", "1.0.0", { alpha: "1.0.0" }) } }
+  };
+  const { resolveExternalInstallTree } = await import("../src/api-analysis/external-install-tree.js");
+  const result = await resolveExternalInstallTree({
+    selected: [{ package: "consumer", version: "1.0.0" }],
+    external_dependencies: [{
+      from: { package: "consumer", version: "1.0.0" },
+      dependency: { name: "alpha", range: "1.0.0", kind: "runtime" }
+    }]
+  }, {
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+
+  assert.equal(result.status, "constraints_satisfied");
+  assert.equal(result.instances.length, 2);
+  assert.ok(result.edges.some((edge) => edge.dependency.name === "alpha" && edge.resolution === "ancestor_reuse"));
+  assert.deepEqual(result.unresolved, []);
+});
+
+
+test("resolves required external peer dependencies from selected internal package anchors", async () => {
+  const plugin = {
+    peerDependencies: { "consumer-core": "^1.0.0" },
+    dist: {
+      tarball: "https://registry.npmjs.org/plugin/-/plugin-1.0.0.tgz",
+      integrity: "sha512-YWJj"
+    }
+  };
+  const { resolveExternalInstallTree } = await import("../src/api-analysis/external-install-tree.js");
+  const result = await resolveExternalInstallTree({
+    selected: [
+      { package: "consumer", version: "1.0.0" },
+      { package: "consumer-core", version: "1.4.0" }
+    ],
+    external_dependencies: [{
+      from: { package: "consumer", version: "1.0.0" },
+      dependency: { name: "plugin", range: "1.0.0", kind: "runtime" }
+    }]
+  }, {
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ versions: { "1.0.0": plugin } })
+    })
+  });
+
+  assert.equal(result.status, "constraints_satisfied");
+  assert.equal(result.instances.length, 1);
+  assert.ok(result.edges.some((edge) =>
+    edge.dependency.name === "consumer-core" &&
+    edge.resolution === "internal_anchor" &&
+    edge.target_version === "1.4.0"
+  ));
+  assert.deepEqual(result.unresolved, []);
+});
+
+
+test("acquires nested external install tree artifacts with verified integrity", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-install-tree-acquire-"));
+  try {
+    const packageRoot = join(root, "package");
+    const archive = join(root, "nested.tgz");
+    const outputRoot = join(root, "artifacts");
+    await mkdir(packageRoot);
+    await writeFile(join(packageRoot, "package.json"), JSON.stringify({
+      name: "nested-dep", version: "2.0.0", type: "module"
+    }));
+    await writeFile(join(packageRoot, "index.js"), "export const marker = true;\n");
+    await execFile("tar", ["-czf", archive, "-C", root, "package"]);
+    const bytes = await readFile(archive);
+    const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
+    const tarball = "https://registry.npmjs.org/nested-dep/-/nested-dep-2.0.0.tgz";
+    const result = await acquireExternalInstallTreeArtifacts({
+      selected: [{ package: "consumer", version: "1.0.0" }],
+      external_dependencies: [{
+        from: { package: "consumer", version: "1.0.0" },
+        dependency: { name: "nested-dep", range: "^2.0.0", kind: "runtime" }
+      }]
+    }, {
+      outputDir: outputRoot,
+      fetchImpl: async (url) => String(url).includes("/-/") ? ({
+        ok: true,
+        status: 200,
+        url: tarball,
+        arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+      }) : ({
+        ok: true,
+        json: async () => ({
+          versions: { "2.0.0": {
+            dist: { tarball, integrity }
+          } }
+        })
+      })
+    });
+
+    assert.equal(result.status, "artifacts_acquired");
+    assert.equal(result.external_install_tree_packages.length, 1);
+    assert.equal(result.external_install_tree_packages[0].install_path,
+      "node_modules/consumer/node_modules/nested-dep");
+    assert.equal(result.external_install_tree_packages[0].verified_integrity.algorithm, "sha512");
+    assert.equal(JSON.parse(await readFile(join(
+      outputRoot, "_external-tree", "node_modules", "consumer", "node_modules", "nested-dep", "package.json"
+    ), "utf8")).version, "2.0.0");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test("acquires transitive runtime dependencies of an automatically installed peer provider", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-peer-provider-acquire-"));
+  try {
+    const outputRoot = join(root, "artifacts");
+    const packages = [
+      {
+        name: "plugin", version: "1.0.0",
+        manifest: { peerDependencies: { "peer-lib": "^1.0.0" } }
+      },
+      {
+        name: "peer-lib", version: "1.9.0",
+        manifest: { dependencies: { "peer-helper": "^1.0.0" } }
+      },
+      { name: "peer-helper", version: "1.2.0", manifest: {} }
+    ];
+    const archives = new Map();
+    const metadata = {};
+    for (const item of packages) {
+      const packageRoot = join(root, item.name);
+      const archive = join(root, item.name + ".tgz");
+      await mkdir(packageRoot);
+      await writeFile(join(packageRoot, "package.json"), JSON.stringify({
+        name: item.name, version: item.version, ...item.manifest
+      }));
+      await writeFile(join(packageRoot, "index.js"), "module.exports = " + JSON.stringify(item.version) + ";");
+      await execFile("tar", ["-czf", archive, "-C", root, item.name]);
+      const bytes = await readFile(archive);
+      const tarball = "https://registry.npmjs.org/" + item.name + "/-/" +
+        item.name + "-" + item.version + ".tgz";
+      const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
+      archives.set(tarball, bytes);
+      metadata[item.name] = {
+        versions: {
+          [item.version]: {
+            ...item.manifest,
+            dist: { tarball, integrity }
+          }
+        }
+      };
+    }
+
+    const result = await acquireExternalInstallTreeArtifacts({
+      selected: [{ package: "host", version: "1.0.0" }],
+      external_dependencies: [{
+        from: { package: "host", version: "1.0.0" },
+        dependency: { name: "plugin", range: "1.0.0", kind: "runtime" }
+      }]
+    }, {
+      outputDir: outputRoot,
+      platform: "linux",
+      arch: "x64",
+      libc: "glibc",
+      fetchImpl: async (url) => {
+        const value = String(url);
+        const bytes = archives.get(value);
+        if (bytes) {
+          return {
+            ok: true,
+            status: 200,
+            url: value,
+            arrayBuffer: async () => bytes.buffer.slice(
+              bytes.byteOffset, bytes.byteOffset + bytes.byteLength
+            )
+          };
+        }
+        const name = decodeURIComponent(new URL(value).pathname.slice(1));
+        return { ok: true, json: async () => metadata[name] };
+      }
+    });
+
+    assert.equal(result.status, "artifacts_acquired");
+    assert.deepEqual(result.external_unresolved, []);
+    assert.deepEqual(
+      result.external_install_tree_packages.map((item) => [item.package, item.version]),
+      [["peer-lib", "1.9.0"], ["peer-helper", "1.2.0"], ["plugin", "1.0.0"]]
+    );
+    const peerHelperPath = join(
+      outputRoot, "_external-tree", "node_modules", "host", "node_modules",
+      "peer-lib", "node_modules", "peer-helper", "package.json"
+    );
+    assert.equal(JSON.parse(await readFile(peerHelperPath, "utf8")).version, "1.2.0");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test("acquireSelectedArtifacts can opt into the nested external install tree", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-artifact-tree-mode-"));
+  try {
+    const internalRoot = join(root, "internal");
+    const externalRoot = join(root, "external");
+    const internalArchive = join(root, "consumer.tgz");
+    const externalArchive = join(root, "nested-dep.tgz");
+    const outputRoot = join(root, "artifacts");
+    await mkdir(internalRoot);
+    await mkdir(externalRoot);
+    await writeFile(join(internalRoot, "package.json"), JSON.stringify({
+      name: "consumer", version: "1.0.0", type: "module"
+    }));
+    await writeFile(join(externalRoot, "package.json"), JSON.stringify({
+      name: "nested-dep", version: "2.0.0", type: "module"
+    }));
+    await execFile("tar", ["-czf", internalArchive, "-C", root, "internal"]);
+    await execFile("tar", ["-czf", externalArchive, "-C", root, "external"]);
+    const internalBytes = await readFile(internalArchive);
+    const externalBytes = await readFile(externalArchive);
+    const internalIntegrity = "sha512-" + createHash("sha512").update(internalBytes).digest("base64");
+    const externalIntegrity = "sha512-" + createHash("sha512").update(externalBytes).digest("base64");
+    const internalUrl = "https://registry.npmjs.org/consumer/-/consumer-1.0.0.tgz";
+    const externalUrl = "https://registry.npmjs.org/nested-dep/-/nested-dep-2.0.0.tgz";
+    const solution = {
+      status: "constraints_satisfied",
+      selected: [{
+        package: "consumer", version: "1.0.0",
+        dist: { tarball: internalUrl, integrity: internalIntegrity }
+      }],
+      external_dependencies: [{
+        from: { package: "consumer", version: "1.0.0" },
+        dependency: { name: "nested-dep", range: "2.0.0", kind: "runtime" }
+      }]
+    };
+
+    const result = await acquireSelectedArtifacts(solution, {
+      outputDir: outputRoot,
+      externalResolver: "install-tree",
+      fetchImpl: async (url) => {
+        const value = String(url);
+        if (value.includes("/consumer/-/")) {
+          return {
+            ok: true, status: 200, url: internalUrl,
+            arrayBuffer: async () => internalBytes.buffer.slice(internalBytes.byteOffset, internalBytes.byteOffset + internalBytes.byteLength)
+          };
+        }
+        if (value.includes("/nested-dep/-/")) {
+          return {
+            ok: true, status: 200, url: externalUrl,
+            arrayBuffer: async () => externalBytes.buffer.slice(externalBytes.byteOffset, externalBytes.byteOffset + externalBytes.byteLength)
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({ versions: { "2.0.0": {
+            dist: { tarball: externalUrl, integrity: externalIntegrity }
+          } } })
+        };
+      }
+    });
+
+    assert.equal(result.status, "artifacts_acquired");
+    assert.equal(result.external_packages.length, 0);
+    assert.equal(result.external_install_tree_packages.length, 1);
+    assert.equal(result.external_install_tree_edges.length, 1);
+    assert.equal(result.external_install_tree_packages[0].install_path,
+      "node_modules/consumer/node_modules/nested-dep");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -1,7 +1,7 @@
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
-import { cp, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const execFile = promisify(execFileCallback);
@@ -67,7 +67,7 @@ function safeEnvironment(overrides = {}, inheritedKeys = []) {
   return env;
 }
 
-async function copyPackage(item, nodeModulesRoot, artifactRoot, label) {
+async function copyPackage(item, nodeModulesRoot, artifactRoot, label, workspaceRoot = null) {
   const segments = packageSegments(item.package);
   const source = resolve(item.path);
   const physicalSource = await realpath(source);
@@ -80,10 +80,43 @@ async function copyPackage(item, nodeModulesRoot, artifactRoot, label) {
   if (manifest.name !== item.package || manifest.version !== item.version) {
     throw new Error(`${label} artifact manifest identity mismatch for ${item.package}@${item.version}`);
   }
-  const destination = join(nodeModulesRoot, ...segments);
+  let destination;
+  if (item.install_path !== undefined) {
+    const installSegments = item.install_path.split("/");
+    if (!workspaceRoot || installSegments[0] !== "node_modules" ||
+      installSegments.length < 2 ||
+      installSegments.some((part) => !part || part === "." || part === ".." || part.includes(String.fromCharCode(92))) ||
+      installSegments.slice(-segments.length).join("/") !== segments.join("/")) {
+      throw new Error(`${label} artifact has an invalid install path: ${item.install_path}`);
+    }
+    destination = join(workspaceRoot, ...installSegments);
+  } else {
+    destination = join(nodeModulesRoot, ...segments);
+  }
   await mkdir(dirname(destination), { recursive: true });
+  const existing = await stat(destination).catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (existing) {
+    if (!existing.isDirectory()) {
+      throw new Error(`${label} install path is occupied by a non-directory: ${item.install_path ?? item.package}`);
+    }
+    let existingManifest = null;
+    try {
+      existingManifest = JSON.parse(await readFile(join(destination, "package.json"), "utf8"));
+    } catch (error) {
+      if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
+    }
+    if (existingManifest?.name === item.package && existingManifest?.version === item.version) {
+      return { package: item.package, version: item.version, path: destination, reused: true };
+    }
+    // A parent package archive may contain a bundled node_modules tree. The
+    // solver's exact resolved instance takes precedence at its install path.
+    await rm(destination, { recursive: true, force: true });
+  }
   await cp(physicalSource, destination, { recursive: true, errorOnExist: true, force: false });
-  return { package: item.package, version: item.version, path: destination };
+  return { package: item.package, version: item.version, path: destination, reused: false };
 }
 
 async function materializeWorkspace({ artifacts, plan, workspaceDir }) {
@@ -106,8 +139,17 @@ async function materializeWorkspace({ artifacts, plan, workspaceDir }) {
     internal.push(await copyPackage(item, nodeModulesRoot, resolve(artifacts.output_root), "Internal"));
   }
   const external = [];
-  for (const item of [...(artifacts.external_packages ?? [])].sort((a, b) => compareText(a.package, b.package))) {
-    external.push(await copyPackage(item, nodeModulesRoot, resolve(artifacts.output_root, "_external"), "External"));
+  if (Array.isArray(artifacts.external_install_tree_packages)) {
+    const treeRoot = resolve(artifacts.external_install_tree_root);
+    for (const item of [...artifacts.external_install_tree_packages].sort((a, b) =>
+      compareText(a.install_path, b.install_path)
+    )) {
+      external.push(await copyPackage(item, nodeModulesRoot, treeRoot, "External", workspace));
+    }
+  } else {
+    for (const item of [...(artifacts.external_packages ?? [])].sort((a, b) => compareText(a.package, b.package))) {
+      external.push(await copyPackage(item, nodeModulesRoot, resolve(artifacts.output_root, "_external"), "External"));
+    }
   }
 
   const files = plan.files ?? {};
@@ -269,6 +311,10 @@ export async function validateIntegration({ solution, artifacts, plan, workspace
       schema_version: 1, status: "not_run", validator: "artifact-integration",
       reason: "TypeScript is not installed in the compatibility project",
       workspace: materialized.workspace, packages: [...materialized.internal, ...materialized.external],
+      external_platform: artifacts.external_platform ?? null,
+      skipped_optional_dependencies: artifacts.external_skipped ?? [],
+      external_install_tree_instances: artifacts.external_install_tree_instances ?? [],
+      external_install_tree_edges: artifacts.external_install_tree_edges ?? [],
       typescript_projects: [], runtime_commands: []
     };
   }
@@ -307,7 +353,11 @@ export async function validateIntegration({ solution, artifacts, plan, workspace
     solution_sha256: solutionSha256,
     workspace: materialized.workspace,
     packages: [...materialized.internal, ...materialized.external],
+    external_platform: artifacts.external_platform ?? null,
+    skipped_optional_dependencies: artifacts.external_skipped ?? [],
     unresolved_external_dependencies: artifacts.external_unresolved ?? [],
+    external_install_tree_instances: artifacts.external_install_tree_instances ?? [],
+    external_install_tree_edges: artifacts.external_install_tree_edges ?? [],
     typescript_projects: projects,
     runtime_commands: runtimeCommands,
     summary: {

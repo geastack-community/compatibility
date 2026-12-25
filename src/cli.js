@@ -81,7 +81,7 @@ async function solve() {
   console.log(`Solution: ${outputPath}`);
   if (result.status === "constraints_satisfied") {
     console.log(`Selected ${result.selected.length} package versions.`);
-    console.log(`External dependencies not analyzed: ${result.external_dependencies.length}`);
+    console.log(`External dependencies deferred to npm resolution: ${result.external_dependencies.length}`);
     console.log(`Search nodes: ${result.search.nodes}; backtracks: ${result.search.backtracks}`);
   } else {
     for (const item of result.diagnostics ?? []) {
@@ -99,11 +99,21 @@ async function acquireArtifacts() {
   const outputPath = argument("--output", "data/artifacts/latest");
   const manifestPath = argument("--manifest-output", `${outputPath}.json`);
   const solution = await readJson(solutionPath, "solver solution");
-  const result = await acquireSelectedArtifacts(solution, { outputDir: outputPath });
+  const resolver = argument("--external-resolver", "flat");
+  if (!["flat", "install-tree"].includes(resolver)) {
+    throw new Error("--external-resolver must be flat or install-tree");
+  }
+  const result = await acquireSelectedArtifacts(solution, {
+    outputDir: outputPath,
+    externalResolver: resolver === "install-tree" ? "install-tree" : undefined
+  });
   await writeSnapshot(result, manifestPath);
   console.log(`Artifact acquisition status: ${result.status}`);
+  console.log(`External resolver: ${resolver}`);
   console.log(`Verified internal packages: ${result.packages.length}`);
-  console.log(`Verified external packages: ${result.external_packages?.length ?? 0}`);
+  console.log(`Verified external packages: ${result.external_install_tree_packages?.length ?? result.external_packages?.length ?? 0}`);
+  console.log(`External host platform: ${JSON.stringify(result.external_platform ?? null)}`);
+  console.log(`Skipped platform-specific optional packages: ${result.external_skipped?.length ?? 0}`);
   console.log(`Unresolved external packages: ${result.external_unresolved?.length ?? 0}`);
   console.log(`Artifact root: ${result.output_root}`);
   console.log(`Artifact manifest: ${manifestPath}`);
