@@ -365,7 +365,7 @@ test("materialized external peers resolve selected internal package anchors in N
 });
 
 
-test("matches npm peer placement for a nearest nested provider", async () => {
+test("matches npm warning-mode lookup with an incompatible ancestor peer provider", async () => {
   const root = await mkdtemp(join(tmpdir(), "geastack-npm-peer-placement-"));
   const packagesDir = join(root, "packages");
   const tarballsDir = join(root, "tarballs");
@@ -433,10 +433,10 @@ test("matches npm peer placement for a nearest nested provider", async () => {
       installDir, "node_modules/host/node_modules/container/node_modules/plugin/index.js"
     );
     const pluginRequire = createRequire(pluginEntry);
-    assert.equal(pluginRequire("peer-lib"), "2.4.0");
+    assert.equal(pluginRequire("peer-lib"), "1.5.0");
     assert.equal(pluginRequire.resolve("peer-lib"), join(
       installDir,
-      "node_modules/host/node_modules/container/node_modules/peer-lib/index.js"
+      "node_modules/host/node_modules/peer-lib/index.js"
     ));
     assert.equal(createRequire(join(
       installDir, "node_modules/host/index.js"
