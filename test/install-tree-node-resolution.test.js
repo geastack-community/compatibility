@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { createRequire } from "node:module";
 import { resolveExternalInstallTree } from "../src/api-analysis/external-install-tree.js";
 
@@ -66,9 +66,9 @@ test("materialized nested install trees follow Node's real ancestor resolution",
     }
 
     const resolveFrom = (relativeFile, name) =>
-      createRequire(join(root, relativeFile)).resolve(name);
+      createRequire(isAbsolute(relativeFile) ? relativeFile : join(root, relativeFile)).resolve(name);
     const loadFrom = (relativeFile, name) =>
-      createRequire(join(root, relativeFile))(name);
+      createRequire(isAbsolute(relativeFile) ? relativeFile : join(root, relativeFile))(name);
 
     assert.equal(loadFrom("node_modules/a-parent/index.js", "shared"), "1.0.0");
     assert.equal(loadFrom("node_modules/b-parent/index.js", "shared"), "2.0.0");
