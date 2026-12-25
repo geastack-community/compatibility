@@ -715,6 +715,93 @@ test("acquires nested external install tree artifacts with verified integrity", 
 });
 
 
+test("acquires transitive runtime dependencies of an automatically installed peer provider", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-peer-provider-acquire-"));
+  try {
+    const outputRoot = join(root, "artifacts");
+    const packages = [
+      {
+        name: "plugin", version: "1.0.0",
+        manifest: { peerDependencies: { "peer-lib": "^1.0.0" } }
+      },
+      {
+        name: "peer-lib", version: "1.9.0",
+        manifest: { dependencies: { "peer-helper": "^1.0.0" } }
+      },
+      { name: "peer-helper", version: "1.2.0", manifest: {} }
+    ];
+    const archives = new Map();
+    const metadata = {};
+    for (const item of packages) {
+      const packageRoot = join(root, item.name);
+      const archive = join(root, item.name + ".tgz");
+      await mkdir(packageRoot);
+      await writeFile(join(packageRoot, "package.json"), JSON.stringify({
+        name: item.name, version: item.version, ...item.manifest
+      }));
+      await writeFile(join(packageRoot, "index.js"), "module.exports = " + JSON.stringify(item.version) + ";");
+      await execFile("tar", ["-czf", archive, "-C", root, item.name]);
+      const bytes = await readFile(archive);
+      const tarball = "https://registry.npmjs.org/" + item.name + "/-/" +
+        item.name + "-" + item.version + ".tgz";
+      const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
+      archives.set(tarball, bytes);
+      metadata[item.name] = {
+        versions: {
+          [item.version]: {
+            ...item.manifest,
+            dist: { tarball, integrity }
+          }
+        }
+      };
+    }
+
+    const result = await acquireExternalInstallTreeArtifacts({
+      selected: [{ package: "host", version: "1.0.0" }],
+      external_dependencies: [{
+        from: { package: "host", version: "1.0.0" },
+        dependency: { name: "plugin", range: "1.0.0", kind: "runtime" }
+      }]
+    }, {
+      outputDir: outputRoot,
+      platform: "linux",
+      arch: "x64",
+      libc: "glibc",
+      fetchImpl: async (url) => {
+        const value = String(url);
+        const bytes = archives.get(value);
+        if (bytes) {
+          return {
+            ok: true,
+            status: 200,
+            url: value,
+            arrayBuffer: async () => bytes.buffer.slice(
+              bytes.byteOffset, bytes.byteOffset + bytes.byteLength
+            )
+          };
+        }
+        const name = decodeURIComponent(new URL(value).pathname.slice(1));
+        return { ok: true, json: async () => metadata[name] };
+      }
+    });
+
+    assert.equal(result.status, "artifacts_acquired");
+    assert.deepEqual(result.external_unresolved, []);
+    assert.deepEqual(
+      result.external_install_tree_packages.map((item) => [item.package, item.version]),
+      [["peer-helper", "1.2.0"], ["peer-lib", "1.9.0"], ["plugin", "1.0.0"]]
+    );
+    const peerHelperPath = join(
+      outputRoot, "_external-tree", "node_modules", "host", "node_modules",
+      "peer-lib", "node_modules", "peer-helper", "package.json"
+    );
+    assert.equal(JSON.parse(await readFile(peerHelperPath, "utf8")).version, "1.2.0");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
 test("acquireSelectedArtifacts can opt into the nested external install tree", async () => {
   const root = await mkdtemp(join(tmpdir(), "geastack-artifact-tree-mode-"));
   try {
