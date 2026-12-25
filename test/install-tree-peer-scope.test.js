@@ -449,6 +449,71 @@ test("matches npm warning-mode lookup with an incompatible ancestor peer provide
 });
 
 
+
+test("npm does not auto-install an optional peer provider", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-npm-optional-peer-"));
+  const packageDir = join(root, "packages");
+  const tarballsDir = join(root, "tarballs");
+  const installDir = join(root, "consumer");
+  await mkdir(packageDir, { recursive: true });
+  await mkdir(tarballsDir, { recursive: true });
+  await mkdir(installDir, { recursive: true });
+
+  try {
+    const pluginDir = join(packageDir, "plugin");
+    await mkdir(pluginDir, { recursive: true });
+    await writeFile(join(pluginDir, "package.json"), JSON.stringify({
+      name: "plugin",
+      version: "1.0.0",
+      main: "index.js",
+      peerDependencies: { "optional-peer": "^1.0.0" },
+      peerDependenciesMeta: { "optional-peer": { optional: true } }
+    }, null, 2));
+    await writeFile(join(pluginDir, "index.js"), "module.exports = 'plugin';");
+    const packed = await execFile("npm", [
+      "pack", "--json", "--pack-destination", tarballsDir
+    ], {
+      cwd: pluginDir,
+      timeout: 120_000,
+      maxBuffer: 8 * 1024 * 1024,
+      env: { ...process.env, npm_config_update_notifier: "false" }
+    });
+    const pluginTarball = join(tarballsDir, JSON.parse(packed.stdout)[0].filename);
+
+    await writeFile(join(installDir, "package.json"), JSON.stringify({
+      name: "npm-optional-peer-fixture",
+      version: "1.0.0",
+      private: true,
+      dependencies: { plugin: "file:" + pluginTarball }
+    }, null, 2));
+
+    await execFile("npm", [
+      "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
+      "--package-lock=false"
+    ], {
+      cwd: installDir,
+      timeout: 120_000,
+      maxBuffer: 8 * 1024 * 1024,
+      env: { ...process.env, npm_config_update_notifier: "false" }
+    });
+
+    const pluginEntry = join(installDir, "node_modules/plugin/index.js");
+    const pluginRequire = createRequire(pluginEntry);
+    assert.equal(pluginRequire("plugin"), "plugin");
+    assert.throws(() => pluginRequire.resolve("optional-peer"), {
+      code: "MODULE_NOT_FOUND"
+    });
+    await assert.rejects(
+      import("node:fs/promises").then(({ access }) =>
+        access(join(installDir, "node_modules/optional-peer"))
+      ),
+      { code: "ENOENT" }
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("npm strict peer mode rejects an incompatible direct provider", async () => {
   const root = await mkdtemp(join(tmpdir(), "geastack-npm-peer-conflict-"));
   const packagesDir = join(root, "packages");
