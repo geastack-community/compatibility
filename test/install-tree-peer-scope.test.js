@@ -359,3 +359,86 @@ test("materialized external peers resolve selected internal package anchors in N
     await rm(root, { recursive: true, force: true });
   }
 });
+
+
+test("matches npm peer placement for a nearest nested provider", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-npm-peer-placement-"));
+  const packagesDir = join(root, "packages");
+  const tarballsDir = join(root, "tarballs");
+  const installDir = join(root, "consumer");
+  await mkdir(packagesDir, { recursive: true });
+  await mkdir(tarballsDir, { recursive: true });
+  await mkdir(installDir, { recursive: true });
+
+  const run = async (args, cwd) => {
+    try {
+      return await execFile("npm", args, {
+        cwd,
+        timeout: 120_000,
+        maxBuffer: 8 * 1024 * 1024,
+        env: { ...process.env, npm_config_update_notifier: "false" }
+      });
+    } catch (error) {
+      assert.fail("npm " + args.join(" ") + " failed: " +
+        (error.stderr || error.message));
+    }
+  };
+  const pack = async (name, version, manifest, main = "module.exports = " + JSON.stringify(version) + ";") => {
+    const directory = join(packagesDir, name);
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, "package.json"), JSON.stringify({
+      name, version, main: "index.js", ...manifest
+    }, null, 2));
+    await writeFile(join(directory, "index.js"), main);
+    const result = await run(["pack", "--json", "--pack-destination", tarballsDir], directory);
+    const packed = JSON.parse(result.stdout)[0];
+    return join(tarballsDir, packed.filename);
+  };
+
+  try {
+    const peerV1 = await pack("peer-lib-v1", "1.5.0", { name: "peer-lib" });
+    const peerV2 = await pack("peer-lib-v2", "2.4.0", { name: "peer-lib" });
+    const plugin = await pack("plugin", "1.0.0", {
+      peerDependencies: { "peer-lib": "^2.0.0" }
+    }, "module.exports = require('peer-lib');");
+    const container = await pack("container", "1.0.0", {
+      dependencies: {
+        plugin: "file:" + plugin,
+        "peer-lib": "file:" + peerV2
+      }
+    });
+    const host = await pack("host", "1.0.0", {
+      dependencies: {
+        container: "file:" + container,
+        "peer-lib": "file:" + peerV1
+      }
+    });
+
+    await writeFile(join(installDir, "package.json"), JSON.stringify({
+      name: "npm-peer-placement-fixture",
+      version: "1.0.0",
+      private: true
+    }, null, 2));
+    await run([
+      "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
+      "--package-lock=false", host
+    ], installDir);
+
+    const pluginEntry = join(
+      installDir, "node_modules/host/node_modules/container/node_modules/plugin/index.js"
+    );
+    const pluginRequire = createRequire(pluginEntry);
+    assert.equal(pluginRequire("peer-lib"), "2.4.0");
+    assert.equal(pluginRequire.resolve("peer-lib"), join(
+      installDir,
+      "node_modules/host/node_modules/container/node_modules/peer-lib/index.js"
+    ));
+    assert.equal(createRequire(join(
+      installDir, "node_modules/host/node_modules/index.js"
+    )).resolve("peer-lib"), join(
+      installDir, "node_modules/host/node_modules/peer-lib/index.js"
+    ));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
