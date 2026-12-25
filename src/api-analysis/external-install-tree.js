@@ -153,7 +153,10 @@ export async function resolveExternalInstallTree(solution, options = {}) {
     );
     const request = queue.shift();
     const { name, range, kind } = request.dependency;
-    const candidates = lookupPaths(request.parent_install_path, name);
+    const lookupCandidates = lookupPaths(request.parent_install_path, name);
+    // A peer is supplied by the package's parent scope. Do not accept a copy
+    // installed inside the requesting package's own node_modules directory.
+    const candidates = kind === "peer" ? lookupCandidates.slice(1) : lookupCandidates;
     const existingPath = candidates.find((installPath) =>
       instances.has(installPath) || internalByPath.has(installPath)
     );
