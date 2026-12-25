@@ -543,9 +543,12 @@ test("builds nested instances for conflicting external versions and reuses a com
   const packuments = {
     shared: { versions: {
       "1.0.0": make("shared", "1.0.0", { dependencies: { helper: "^1.0.0" } }),
-      "2.0.0": make("shared", "2.0.0")
+      "2.0.0": make("shared", "2.0.0", { dependencies: { helper: "^1.0.0" } })
     } },
-    helper: { versions: { "1.5.0": make("helper", "1.5.0") } }
+    helper: { versions: {
+      "1.5.0": make("helper", "1.5.0"),
+      "2.5.0": make("helper", "2.5.0")
+    } }
   };
   const result = await (await import("../src/api-analysis/external-install-tree.js"))
     .resolveExternalInstallTree({
@@ -556,7 +559,8 @@ test("builds nested instances for conflicting external versions and reuses a com
       external_dependencies: [
         { from: { package: "a-parent", version: "1.0.0" }, dependency: { name: "shared", range: "^1.0.0", kind: "runtime" } },
         { from: { package: "a-parent", version: "1.0.0" }, dependency: { name: "helper", range: "^1.0.0", kind: "runtime" } },
-        { from: { package: "b-parent", version: "1.0.0" }, dependency: { name: "shared", range: "^2.0.0", kind: "runtime" } }
+        { from: { package: "b-parent", version: "1.0.0" }, dependency: { name: "shared", range: "^2.0.0", kind: "runtime" } },
+        { from: { package: "b-parent", version: "1.0.0" }, dependency: { name: "helper", range: "^2.0.0", kind: "runtime" } }
       ]
     }, {
       platform: "linux",
@@ -572,12 +576,20 @@ test("builds nested instances for conflicting external versions and reuses a com
   assert.deepEqual(result.instances.map((item) => [item.package, item.version, item.install_path]), [
     ["helper", "1.5.0", "node_modules/a-parent/node_modules/helper"],
     ["shared", "1.0.0", "node_modules/a-parent/node_modules/shared"],
-    ["shared", "2.0.0", "node_modules/b-parent/node_modules/shared"]
+    ["shared", "2.0.0", "node_modules/b-parent/node_modules/shared"],
+    ["helper", "1.5.0", "node_modules/b-parent/node_modules/shared/node_modules/helper"]
   ]);
   const sharedOne = result.instances.find((item) => item.package === "shared" && item.version === "1.0.0");
   const helperEdge = result.edges.find((item) => item.parent_instance_id === sharedOne.instance_id && item.dependency.name === "helper");
   assert.equal(helperEdge.resolution, "ancestor_reuse");
   assert.equal(helperEdge.target_install_path, "node_modules/a-parent/node_modules/helper");
+  const sharedTwo = result.instances.find((item) => item.package === "shared" && item.version === "2.0.0");
+  const nestedHelperEdge = result.edges.find((item) =>
+    item.parent_instance_id === sharedTwo.instance_id && item.dependency.name === "helper"
+  );
+  assert.equal(nestedHelperEdge.resolution, "installed");
+  assert.equal(nestedHelperEdge.target_install_path,
+    "node_modules/b-parent/node_modules/shared/node_modules/helper");
   assert.deepEqual(result.unresolved, []);
 });
 
