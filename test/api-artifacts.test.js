@@ -11,7 +11,7 @@ import {
   validateArchiveEntries,
   verifyTarballIntegrity
 } from "../src/api-analysis/artifacts.js";
-import { acquireExternalArtifacts, resolveExternalPackages } from "../src/api-analysis/external.js";
+import { acquireExternalArtifacts, resolveExternalPackages, resolveExternalInstallTree, acquireExternalInstallTreeArtifacts } from "../src/api-analysis/external.js";
 
 const execFile = promisify(execFileCallback);
 
@@ -647,4 +647,56 @@ test("resolves required external peer dependencies from selected internal packag
     edge.target_version === "1.4.0"
   ));
   assert.deepEqual(result.unresolved, []);
+});
+
+
+test("acquires nested external install tree artifacts with verified integrity", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-install-tree-acquire-"));
+  try {
+    const packageRoot = join(root, "package");
+    const archive = join(root, "nested.tgz");
+    const outputRoot = join(root, "artifacts");
+    await mkdir(packageRoot);
+    await writeFile(join(packageRoot, "package.json"), JSON.stringify({
+      name: "nested-dep", version: "2.0.0", type: "module"
+    }));
+    await writeFile(join(packageRoot, "index.js"), "export const marker = true;\n");
+    await execFile("tar", ["-czf", archive, "-C", root, "package"]);
+    const bytes = await readFile(archive);
+    const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
+    const tarball = "https://registry.npmjs.org/nested-dep/-/nested-dep-2.0.0.tgz";
+    const result = await acquireExternalInstallTreeArtifacts({
+      selected: [{ package: "consumer", version: "1.0.0" }],
+      external_dependencies: [{
+        from: { package: "consumer", version: "1.0.0" },
+        dependency: { name: "nested-dep", range: "^2.0.0", kind: "runtime" }
+      }]
+    }, {
+      outputDir: outputRoot,
+      fetchImpl: async (url) => String(url).includes("/-/") ? ({
+        ok: true,
+        status: 200,
+        url: tarball,
+        arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+      }) : ({
+        ok: true,
+        json: async () => ({
+          versions: { "2.0.0": {
+            dist: { tarball, integrity }
+          } }
+        })
+      })
+    });
+
+    assert.equal(result.status, "artifacts_acquired");
+    assert.equal(result.external_install_tree_packages.length, 1);
+    assert.equal(result.external_install_tree_packages[0].install_path,
+      "node_modules/consumer/node_modules/nested-dep");
+    assert.equal(result.external_install_tree_packages[0].verified_integrity.algorithm, "sha512");
+    assert.equal(JSON.parse(await readFile(join(
+      outputRoot, "_external-tree", "node_modules", "consumer", "node_modules", "nested-dep", "package.json"
+    ), "utf8")).version, "2.0.0");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
