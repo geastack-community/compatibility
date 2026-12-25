@@ -166,6 +166,10 @@ export async function resolveExternalInstallTree(solution, options = {}) {
     // nearer nested copy instead of incorrectly reusing a farther ancestor.
     if (typeof existingVersion === "string" &&
       satisfiesRange(existingVersion, range) === true) {
+      if (available && !available.dependency_kinds.includes(kind)) {
+        available.dependency_kinds.push(kind);
+        available.dependency_kinds.sort(compareText);
+      }
       edges.push({
         parent_instance_id: request.parent_instance_id,
         parent_package: request.parent_package,
@@ -255,6 +259,7 @@ export async function resolveExternalInstallTree(solution, options = {}) {
         optional_dependencies: manifest.optionalDependencies ?? {},
         peer_dependencies: manifest.peerDependencies ?? {},
         peer_dependencies_meta: manifest.peerDependenciesMeta ?? {},
+        dependency_kinds: [kind],
         platform: { os: manifest.os ?? null, cpu: manifest.cpu ?? null, libc: manifest.libc ?? null }
       };
       instances.set(installPath, instance);
@@ -404,14 +409,30 @@ export async function acquireExternalInstallTreeArtifacts(solution, options = {}
         await rm(staging, { recursive: true, force: true });
       }
     } catch (error) {
-      failures.push({
-        package: selected.package,
-        version: selected.version,
-        instance_id: selected.instance_id,
-        install_path: selected.install_path,
-        status: "acquisition_failed",
-        message: error instanceof Error ? error.message : String(error)
-      });
+      const message = error instanceof Error ? error.message : String(error);
+      if (selected.dependency_kinds?.length > 0 &&
+        selected.dependency_kinds.every((kind) => kind === "optional") &&
+        message === "Tarball manifest does not support the selected host platform") {
+        resolved.skipped.push({
+          package: selected.package,
+          version: selected.version,
+          instance_id: selected.instance_id,
+          install_path: selected.install_path,
+          status: "optional_platform_incompatible",
+          platform: resolved.platform,
+          dependency_kinds: selected.dependency_kinds,
+          message
+        });
+      } else {
+        failures.push({
+          package: selected.package,
+          version: selected.version,
+          instance_id: selected.instance_id,
+          install_path: selected.install_path,
+          status: "acquisition_failed",
+          message
+        });
+      }
     }
   }
 
