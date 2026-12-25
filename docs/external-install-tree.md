@@ -8,7 +8,7 @@ A conflict between ranges is therefore not necessarily an unsatisfiable dependen
 
 ## Implementation status
 
-An experimental resolver is now available as `resolveExternalInstallTree` from `src/api-analysis/external-install-tree.js` (also re-exported by `src/api-analysis/external.js`). The first implementation covers nested package instances, runtime and optional dependencies, required peer lookup after ordinary dependency expansion, deterministic instance IDs, ancestor reuse, and cycle termination. It is not yet connected to artifact acquisition or integration materialization; the existing flat resolver remains the production path. Its output is currently evidence of dependency placement only, not a verified artifact tree.
+An experimental resolver is available as `resolveExternalInstallTree` from `src/api-analysis/external-install-tree.js` (also re-exported by `src/api-analysis/external.js`). It covers nested package instances, runtime and optional dependencies, required peer lookup after ordinary dependency expansion, internal package anchors, deterministic instance IDs, ancestor reuse, and cycle termination. `acquireExternalInstallTreeArtifacts` now downloads and verifies each instance into its declared nested install path, and integration materialization can preserve those paths when supplied with `external_install_tree_packages` and `external_install_tree_root`. The existing flat resolver remains the default production acquisition path; the new path is opt-in and not yet used by the Native WASM workflow.
 
 ## Target model
 
@@ -72,9 +72,9 @@ Internal packages remain at their existing root paths. External packages may be 
 ## Rollout and compatibility
 
 1. [x] Introduce a new install-tree result alongside the existing flat resolver output; do not silently reinterpret old manifests.
-2. [partial] Add deterministic unit fixtures for incompatible direct consumers, ancestor reuse, and cycles. Scoped names, transitive conflicts, peer lookup, optional platform skips, and integrity failures still need dedicated install-tree tests.
-3. [ ] Teach artifact acquisition and integration materialization to preserve install paths.
-4. [ ] Compare the new tree against the current GeaStack WASM consumer baseline. Keep the current flat resolver as a fallback until the new integration evidence is stable.
+2. [partial] Add deterministic unit fixtures for incompatible direct consumers, ancestor reuse, cycles, internal peer anchors, artifact integrity, and nested integration. Dedicated scoped-name and optional-platform fixtures remain.
+3. [x] Add opt-in artifact acquisition and integration materialization that preserve install paths.
+4. [ ] Compare the new tree against the current GeaStack WASM consumer baseline. Keep the current flat resolver as the default until the new integration evidence is stable.
 5. [ ] Version the artifact manifest schema when instance records become the default.
 
 ## Explicit non-goals for the first slice
