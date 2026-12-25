@@ -4,6 +4,10 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { execFile as execFileCallback } from "node:child_process";
+import { promisify } from "node:util";
+
+const execFile = promisify(execFileCallback);
 import { resolveExternalInstallTree } from "../src/api-analysis/external-install-tree.js";
 
 test("scoped packages resolve required peers from their parent installation scope", async () => {
