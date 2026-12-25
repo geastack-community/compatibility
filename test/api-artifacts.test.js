@@ -789,7 +789,7 @@ test("acquires transitive runtime dependencies of an automatically installed pee
     assert.deepEqual(result.external_unresolved, []);
     assert.deepEqual(
       result.external_install_tree_packages.map((item) => [item.package, item.version]),
-      [["peer-helper", "1.2.0"], ["peer-lib", "1.9.0"], ["plugin", "1.0.0"]]
+      [["peer-lib", "1.9.0"], ["peer-helper", "1.2.0"], ["plugin", "1.0.0"]]
     );
     const peerHelperPath = join(
       outputRoot, "_external-tree", "node_modules", "host", "node_modules",
