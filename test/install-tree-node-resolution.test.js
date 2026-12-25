@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, sep } from "node:path";
 import { createRequire } from "node:module";
 import { resolveExternalInstallTree } from "../src/api-analysis/external-install-tree.js";
 
@@ -78,10 +78,10 @@ test("materialized nested install trees follow Node's real ancestor resolution",
     assert.equal(loadFrom(sharedOne, "helper"), "1.5.0");
     assert.equal(loadFrom(sharedTwo, "helper"), "1.5.0");
 
-    assert.match(sharedOne, /a-parent[\\/]node_modules[\\/]shared[\\/]index\\.js$/);
-    assert.match(sharedTwo, /b-parent[\\/]node_modules[\\/]shared[\\/]index\\.js$/);
-    assert.match(resolveFrom(sharedOne, "helper"), /a-parent[\\/]node_modules[\\/]helper[\\/]index\\.js$/);
-    assert.match(resolveFrom(sharedTwo, "helper"), /shared[\\/]node_modules[\\/]helper[\\/]index\\.js$/);
+    assert.equal(sharedOne.split(sep).slice(-4).join("/"), "a-parent/node_modules/shared/index.js");
+    assert.equal(sharedTwo.split(sep).slice(-4).join("/"), "b-parent/node_modules/shared/index.js");
+    assert.equal(resolveFrom(sharedOne, "helper").split(sep).slice(-4).join("/"), "a-parent/node_modules/helper/index.js");
+    assert.equal(resolveFrom(sharedTwo, "helper").split(sep).slice(-4).join("/"), "shared/node_modules/helper/index.js");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
