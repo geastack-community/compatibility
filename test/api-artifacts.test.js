@@ -576,6 +576,7 @@ test("builds nested instances for conflicting external versions and reuses a com
   assert.deepEqual(result.instances.map((item) => [item.package, item.version, item.install_path]), [
     ["helper", "1.5.0", "node_modules/a-parent/node_modules/helper"],
     ["shared", "1.0.0", "node_modules/a-parent/node_modules/shared"],
+    ["helper", "2.5.0", "node_modules/b-parent/node_modules/helper"],
     ["shared", "2.0.0", "node_modules/b-parent/node_modules/shared"],
     ["helper", "1.5.0", "node_modules/b-parent/node_modules/shared/node_modules/helper"]
   ]);
