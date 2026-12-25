@@ -3,7 +3,7 @@ import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
-import { acquireExternalArtifacts } from "./external.js";
+import { acquireExternalArtifacts, acquireExternalInstallTreeArtifacts } from "./external.js";
 import { validateArchiveEntries, verifyTarballIntegrity } from "./artifact-security.js";
 export { validateArchiveEntries, verifyTarballIntegrity } from "./artifact-security.js";
 
@@ -123,23 +123,31 @@ export async function acquireSelectedArtifacts(solution, options = {}) {
     await symlink(item.path, link, process.platform === "win32" ? "junction" : "dir");
   }
 
-  const external = await acquireExternalArtifacts(solution, {
+  const externalOptions = {
     outputDir: outputRoot,
     fetchImpl,
     platform: options.platform,
     arch: options.arch,
     libc: options.libc
-  });
+  };
+  const useInstallTree = options.externalResolver === "install-tree";
+  const external = useInstallTree
+    ? await acquireExternalInstallTreeArtifacts(solution, externalOptions)
+    : await acquireExternalArtifacts(solution, externalOptions);
 
   return {
     schema_version: 1,
     status: "artifacts_acquired",
     solution_sha256: createHash("sha256").update(JSON.stringify(solution)).digest("hex"),
     output_root: outputRoot,
-    external_platform: external.platform,
+    external_platform: external.platform ?? external.external_platform,
     packages,
-    external_packages: external.packages,
-    external_unresolved: external.unresolved,
-    external_skipped: external.skipped
+    external_packages: useInstallTree ? [] : external.packages,
+    external_install_tree_root: useInstallTree ? external.external_install_tree_root : undefined,
+    external_install_tree_packages: useInstallTree ? external.external_install_tree_packages : undefined,
+    external_install_tree_instances: useInstallTree ? external.instances : undefined,
+    external_install_tree_edges: useInstallTree ? external.edges : undefined,
+    external_unresolved: useInstallTree ? external.external_unresolved : external.unresolved,
+    external_skipped: useInstallTree ? external.external_skipped : external.skipped
   };
 }
