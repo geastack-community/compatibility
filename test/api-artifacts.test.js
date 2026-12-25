@@ -570,8 +570,8 @@ test("builds nested instances for conflicting external versions and reuses a com
 
   assert.equal(result.status, "constraints_satisfied");
   assert.deepEqual(result.instances.map((item) => [item.package, item.version, item.install_path]), [
-    ["shared", "1.0.0", "node_modules/a-parent/node_modules/shared"],
     ["helper", "1.5.0", "node_modules/a-parent/node_modules/helper"],
+    ["shared", "1.0.0", "node_modules/a-parent/node_modules/shared"],
     ["shared", "2.0.0", "node_modules/b-parent/node_modules/shared"]
   ]);
   const sharedOne = result.instances.find((item) => item.package === "shared" && item.version === "1.0.0");
