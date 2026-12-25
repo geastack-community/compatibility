@@ -193,12 +193,13 @@ export async function resolveExternalInstallTree(solution, options = {}) {
 
     const installPath = candidates[0];
     const occupied = instances.get(installPath);
-    if (occupied) {
+    const occupiedInternal = internalByPath.get(installPath);
+    if (occupied || occupiedInternal) {
       unresolved.push({
         package: name,
         status: "install_path_version_conflict",
         range,
-        selected_version: occupied.version,
+        selected_version: occupied?.version ?? occupiedInternal.version,
         install_path: installPath,
         from: request.source
       });
