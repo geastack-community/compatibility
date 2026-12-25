@@ -292,6 +292,8 @@ export async function validateIntegration({ solution, artifacts, plan, workspace
       workspace: materialized.workspace, packages: [...materialized.internal, ...materialized.external],
       external_platform: artifacts.external_platform ?? null,
       skipped_optional_dependencies: artifacts.external_skipped ?? [],
+      external_install_tree_instances: artifacts.external_install_tree_instances ?? [],
+      external_install_tree_edges: artifacts.external_install_tree_edges ?? [],
       typescript_projects: [], runtime_commands: []
     };
   }
@@ -333,6 +335,8 @@ export async function validateIntegration({ solution, artifacts, plan, workspace
     external_platform: artifacts.external_platform ?? null,
     skipped_optional_dependencies: artifacts.external_skipped ?? [],
     unresolved_external_dependencies: artifacts.external_unresolved ?? [],
+    external_install_tree_instances: artifacts.external_install_tree_instances ?? [],
+    external_install_tree_edges: artifacts.external_install_tree_edges ?? [],
     typescript_projects: projects,
     runtime_commands: runtimeCommands,
     summary: {
