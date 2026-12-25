@@ -144,182 +144,188 @@ export async function resolveExternalInstallTree(solution, options = {}) {
   }
 
   async function processQueue(queue) {
-  while (queue.length > 0) {
-    queue.sort((a, b) => {
-      if (queue === peerPending) {
-        // Process more restrictive peer ranges first so a broad sibling peer
-        // request cannot prematurely choose a version that blocks a narrower
-        // request in the same installation scope.
-        const rangePriority = b.dependency.range.length - a.dependency.range.length;
-        if (rangePriority !== 0) return rangePriority;
-      }
-      return compareText(a.parent_install_path, b.parent_install_path) ||
+    while (queue.length > 0) {
+      queue.sort((a, b) =>
+        compareText(a.parent_install_path, b.parent_install_path) ||
         compareText(a.dependency.name, b.dependency.name) ||
         compareText(a.dependency.range, b.dependency.range) ||
-        compareText(a.dependency.kind, b.dependency.kind);
-    });
-    const request = queue.shift();
-    const { name, range, kind } = request.dependency;
-    const lookupCandidates = lookupPaths(request.parent_install_path, name);
-    // A peer is supplied by the package's parent scope. Do not accept a copy
-    // installed inside the requesting package's own node_modules directory.
-    const candidates = kind === "peer" ? lookupCandidates.slice(1) : lookupCandidates;
-    const existingPath = candidates.find((installPath) =>
-      instances.has(installPath) || internalByPath.has(installPath)
-    );
-    const available = existingPath ? instances.get(existingPath) : null;
-    const internalProvider = existingPath ? internalByPath.get(existingPath) : null;
-    const existingVersion = available?.version ?? internalProvider?.version;
-
-    // Node resolves the nearest installed package regardless of its version.
-    // If that nearest instance does not satisfy the requested range, install a
-    // nearer nested copy instead of incorrectly reusing a farther ancestor.
-    if (typeof existingVersion === "string" &&
-      satisfiesRange(existingVersion, range) === true) {
-      if (available && !available.dependency_kinds.includes(kind)) {
-        available.dependency_kinds.push(kind);
-        available.dependency_kinds.sort(compareText);
-      }
-      edges.push({
-        parent_instance_id: request.parent_instance_id,
-        parent_package: request.parent_package,
-        parent_version: request.parent_version,
-        dependency: { name, range, kind },
-        target_instance_id: available?.instance_id ?? null,
-        target_package: available?.package ?? internalProvider.package,
-        target_version: available?.version ?? internalProvider.version,
-        target_install_path: available?.install_path ?? internalProvider.install_path,
-        resolution: internalProvider ? "internal_anchor" : "ancestor_reuse"
-      });
-      continue;
-    }
-
-    if (kind === "peer" && existingPath) {
-      unresolved.push({
-        package: name,
-        status: "incompatible_peer_provider",
-        range,
-        selected_version: existingVersion,
-        from: request.source,
-        searched_paths: candidates
-      });
-      continue;
-    }
-
-    // npm v7+ may auto-install a missing required peer at the nearest parent
-    // scope. For peer requests, candidates already excludes the requesting
-    // package's own node_modules directory, so this preserves peer lookup.
-    const installPath = candidates[0];
-    const occupied = instances.get(installPath);
-    const occupiedInternal = internalByPath.get(installPath);
-    if (occupied || occupiedInternal) {
-      unresolved.push({
-        package: name,
-        status: "install_path_version_conflict",
-        range,
-        selected_version: occupied?.version ?? occupiedInternal.version,
-        install_path: installPath,
-        from: request.source
-      });
-      continue;
-    }
-
-    try {
-      const metadata = await packument(name);
-      const rangeCandidates = sortVersions(Object.keys(metadata.versions ?? {}))
-        .reverse()
-        .filter((version) => {
-          const manifest = metadata.versions[version];
-          return satisfiesRange(version, range) === true &&
-            typeof manifest?.dist?.tarball === "string" &&
-            typeof manifest?.dist?.integrity === "string";
-        });
-      const compatible = rangeCandidates.filter((version) =>
-        manifestSupportsPlatform(metadata.versions[version], platform)
+        compareText(a.dependency.kind, b.dependency.kind)
       );
-      const version = compatible[0];
+      const request = queue.shift();
+      const { name, range, kind } = request.dependency;
+      const lookupCandidates = lookupPaths(request.parent_install_path, name);
+      // A peer is supplied by the package's parent scope. Do not accept a copy
+      // installed inside the requesting package's own node_modules directory.
+      const candidates = kind === "peer" ? lookupCandidates.slice(1) : lookupCandidates;
 
-      if (!version) {
-        if (rangeCandidates.length > 0 && kind === "optional") {
-          skipped.push({
-            package: name,
-            status: "optional_platform_incompatible",
-            platform,
-            available_versions: rangeCandidates,
-            range,
-            from: request.source
-          });
-        } else {
+      // Peer requests that resolve through the same Node lookup path share one
+      // provider. Resolve them as a set so a broad range cannot lock the scope
+      // to a version that violates a sibling's narrower range.
+      const requests = [request];
+      if (queue === peerPending) {
+        for (let index = queue.length - 1; index >= 0; index -= 1) {
+          const candidateRequest = queue[index];
+          if (candidateRequest.dependency.name !== name) continue;
+          const candidatePaths = lookupPaths(
+            candidateRequest.parent_install_path,
+            candidateRequest.dependency.name
+          ).slice(1);
+          if (JSON.stringify(candidatePaths) !== JSON.stringify(candidates)) continue;
+          requests.push(candidateRequest);
+          queue.splice(index, 1);
+        }
+      }
+
+      const existingPath = candidates.find((installPath) =>
+        instances.has(installPath) || internalByPath.has(installPath)
+      );
+      const available = existingPath ? instances.get(existingPath) : null;
+      const internalProvider = existingPath ? internalByPath.get(existingPath) : null;
+      const existingVersion = available?.version ?? internalProvider?.version;
+
+      if (typeof existingVersion === "string") {
+        for (const peerRequest of requests) {
+          const peerRange = peerRequest.dependency.range;
+          if (satisfiesRange(existingVersion, peerRange) === true) {
+            if (available && !available.dependency_kinds.includes("peer")) {
+              available.dependency_kinds.push("peer");
+              available.dependency_kinds.sort(compareText);
+            }
+            edges.push({
+              parent_instance_id: peerRequest.parent_instance_id,
+              parent_package: peerRequest.parent_package,
+              parent_version: peerRequest.parent_version,
+              dependency: { ...peerRequest.dependency },
+              target_instance_id: available?.instance_id ?? null,
+              target_package: available?.package ?? internalProvider.package,
+              target_version: available?.version ?? internalProvider.version,
+              target_install_path: available?.install_path ?? internalProvider.install_path,
+              resolution: internalProvider ? "internal_anchor" : "ancestor_reuse"
+            });
+          } else {
+            unresolved.push({
+              package: name,
+              status: "incompatible_peer_provider",
+              range: peerRange,
+              selected_version: existingVersion,
+              from: peerRequest.source,
+              searched_paths: candidates
+            });
+          }
+        }
+        continue;
+      }
+
+      const installPath = candidates[0];
+      const occupied = instances.get(installPath);
+      const occupiedInternal = internalByPath.get(installPath);
+      if (occupied || occupiedInternal) {
+        for (const peerRequest of requests) {
           unresolved.push({
             package: name,
-            status: rangeCandidates.length > 0 ? "platform_incompatible" : "no_matching_verified_version",
-            platform,
-            range,
-            available_versions: rangeCandidates,
-            from: request.source
+            status: "install_path_version_conflict",
+            range: peerRequest.dependency.range,
+            selected_version: occupied?.version ?? occupiedInternal.version,
+            install_path: installPath,
+            from: peerRequest.source
           });
         }
         continue;
       }
 
-      const manifest = metadata.versions[version];
-      const instance = {
-        instance_id: makeInstanceId(installPath, name, version),
-        package: name,
-        version,
-        install_path: installPath,
-        dist: { tarball: manifest.dist.tarball, integrity: manifest.dist.integrity },
-        dependencies: manifest.dependencies ?? {},
-        optional_dependencies: manifest.optionalDependencies ?? {},
-        peer_dependencies: manifest.peerDependencies ?? {},
-        peer_dependencies_meta: manifest.peerDependenciesMeta ?? {},
-        dependency_kinds: [kind],
-        platform: { os: manifest.os ?? null, cpu: manifest.cpu ?? null, libc: manifest.libc ?? null }
-      };
-      instances.set(installPath, instance);
-      edges.push({
-        parent_instance_id: request.parent_instance_id,
-        parent_package: request.parent_package,
-        parent_version: request.parent_version,
-        dependency: { name, range, kind },
-        target_instance_id: instance.instance_id,
-        target_install_path: installPath,
-        resolution: "installed"
-      });
+      try {
+        const metadata = await packument(name);
+        const rangeCandidates = sortVersions(Object.keys(metadata.versions ?? {}))
+          .reverse()
+          .filter((version) => {
+            const manifest = metadata.versions[version];
+            return requests.every((peerRequest) =>
+              satisfiesRange(version, peerRequest.dependency.range) === true
+            ) &&
+              typeof manifest?.dist?.tarball === "string" &&
+              typeof manifest?.dist?.integrity === "string";
+          });
+        const compatible = rangeCandidates.filter((version) =>
+          manifestSupportsPlatform(metadata.versions[version], platform)
+        );
+        const version = compatible[0];
 
-      const childParent = {
-        package: instance.package,
-        version: instance.version,
-        install_path: instance.install_path,
-        instance_id: instance.instance_id
-      };
-      for (const [childName, childRange] of Object.entries(instance.dependencies)) {
-        enqueue(childParent, { name: childName, range: childRange, kind: "runtime" }, {
-          package: instance.package, version: instance.version
-        });
-      }
-      for (const [childName, childRange] of Object.entries(instance.optional_dependencies)) {
-        enqueue(childParent, { name: childName, range: childRange, kind: "optional" }, {
-          package: instance.package, version: instance.version
-        });
-      }
-      for (const [childName, childRange] of Object.entries(instance.peer_dependencies)) {
-        if (instance.peer_dependencies_meta?.[childName]?.optional !== true) {
-          enqueue(childParent, { name: childName, range: childRange, kind: "peer" }, {
+        if (!version) {
+          for (const peerRequest of requests) {
+            unresolved.push({
+              package: name,
+              status: rangeCandidates.length > 0 ? "platform_incompatible" : "no_matching_verified_version",
+              platform,
+              range: peerRequest.dependency.range,
+              available_versions: rangeCandidates,
+              from: peerRequest.source
+            });
+          }
+          continue;
+        }
+
+        const manifest = metadata.versions[version];
+        const instance = {
+          instance_id: makeInstanceId(installPath, name, version),
+          package: name,
+          version,
+          install_path: installPath,
+          dist: { tarball: manifest.dist.tarball, integrity: manifest.dist.integrity },
+          dependencies: manifest.dependencies ?? {},
+          optional_dependencies: manifest.optionalDependencies ?? {},
+          peer_dependencies: manifest.peerDependencies ?? {},
+          peer_dependencies_meta: manifest.peerDependenciesMeta ?? {},
+          dependency_kinds: [kind],
+          platform: { os: manifest.os ?? null, cpu: manifest.cpu ?? null, libc: manifest.libc ?? null }
+        };
+        instances.set(installPath, instance);
+        for (const peerRequest of requests) {
+          edges.push({
+            parent_instance_id: peerRequest.parent_instance_id,
+            parent_package: peerRequest.parent_package,
+            parent_version: peerRequest.parent_version,
+            dependency: { ...peerRequest.dependency },
+            target_instance_id: instance.instance_id,
+            target_install_path: installPath,
+            resolution: "installed"
+          });
+        }
+
+        const childParent = {
+          package: instance.package,
+          version: instance.version,
+          install_path: instance.install_path,
+          instance_id: instance.instance_id
+        };
+        for (const [childName, childRange] of Object.entries(instance.dependencies)) {
+          enqueue(childParent, { name: childName, range: childRange, kind: "runtime" }, {
             package: instance.package, version: instance.version
           });
         }
+        for (const [childName, childRange] of Object.entries(instance.optional_dependencies)) {
+          enqueue(childParent, { name: childName, range: childRange, kind: "optional" }, {
+            package: instance.package, version: instance.version
+          });
+        }
+        for (const [childName, childRange] of Object.entries(instance.peer_dependencies)) {
+          if (instance.peer_dependencies_meta?.[childName]?.optional !== true) {
+            enqueue(childParent, { name: childName, range: childRange, kind: "peer" }, {
+              package: instance.package, version: instance.version
+            });
+          }
+        }
+      } catch (error) {
+        for (const peerRequest of requests) {
+          unresolved.push({
+            package: name,
+            status: "metadata_unavailable",
+            message: error instanceof Error ? error.message : String(error),
+            range: peerRequest.dependency.range,
+            from: peerRequest.source
+          });
+        }
       }
-    } catch (error) {
-      unresolved.push({
-        package: name,
-        status: "metadata_unavailable",
-        message: error instanceof Error ? error.message : String(error),
-        range,
-        from: request.source
-      });
     }
-  }
   }
 
   await processQueue(pending);
