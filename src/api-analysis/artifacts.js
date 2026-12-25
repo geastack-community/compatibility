@@ -141,6 +141,7 @@ export async function acquireSelectedArtifacts(solution, options = {}) {
     solution_sha256: createHash("sha256").update(JSON.stringify(solution)).digest("hex"),
     output_root: outputRoot,
     external_platform: external.platform ?? external.external_platform,
+    external_resolver: useInstallTree ? "install-tree" : "flat",
     packages,
     external_packages: useInstallTree ? [] : external.packages,
     external_install_tree_root: useInstallTree ? external.external_install_tree_root : undefined,
