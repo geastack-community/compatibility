@@ -47,7 +47,7 @@ The install path is relative to the artifact root and is the authoritative locat
 4. If no ancestor instance satisfies the range, select a verified, platform-compatible version and install a new instance in the requesting package's own `node_modules` directory.
 5. Reuse an identical instance at the same install path. Never overwrite an instance with a different version.
 6. Expand dependencies per instance, not per package name. Track visited instance IDs so cycles terminate while allowing a nested second version when the ancestor version does not satisfy the range.
-7. Resolve required peer dependencies from the requesting package's parent scope, not by installing them beneath the requesting package. If no compatible ancestor provider exists, report a peer-resolution diagnostic rather than silently treating the peer as a normal dependency.
+7. Resolve required peer dependencies from the requesting package's parent scope, not beneath the requesting package. Reuse a compatible ancestor provider; when no provider exists, auto-install the peer into the nearest parent scope (matching npm v7+ behavior). If an existing nearest provider is incompatible, report `incompatible_peer_provider` rather than silently accepting it.
 8. Keep optional dependencies host-aware. A platform-incompatible optional dependency is recorded as skipped; a required dependency remains unresolved.
 9. Preserve integrity verification, registry-host restrictions, safe archive extraction, and exact package name/version checks for every downloaded instance.
 
@@ -72,7 +72,7 @@ Internal packages remain at their existing root paths. External packages may be 
 ## Rollout and compatibility
 
 1. [x] Introduce a new install-tree result alongside the existing flat resolver output; do not silently reinterpret old manifests.
-2. [partial] Add deterministic unit fixtures for incompatible direct consumers, ancestor reuse, cycles, internal peer anchors, scoped package paths, nested peer-provider lookup, artifact integrity, nested integration, and optional dependency platform behavior. Offline npm CLI fixtures now cover warning-mode retention of an incompatible ancestor provider, strict rejection of that conflict (`--strict-peer-deps`), and omission of an optional peer provider. This verifies limited peer behavior, not npm's full peer auto-placement behavior; automatic installation of required peers, other conflict topologies, deduplication, and lockfile parity remain unverified.
+2. [partial] Add deterministic unit fixtures for incompatible direct consumers, ancestor reuse, cycles, internal peer anchors, scoped package paths, nested peer-provider lookup, artifact integrity, nested integration, and optional dependency platform behavior. Offline and local-registry npm CLI fixtures now cover warning-mode retention of an incompatible ancestor provider, strict rejection of that conflict (`--strict-peer-deps`), omission of an optional peer provider, and automatic installation of a missing required peer. This verifies limited peer behavior, not npm's full Arborist placement strategy; other conflict topologies, deduplication, and lockfile parity remain unverified.
 3. [x] Add opt-in artifact acquisition and integration materialization that preserve install paths.
 4. [ ] Compare the new tree against the current GeaStack WASM consumer baseline. Keep the current flat resolver as the default until the new integration evidence is stable.
 5. [ ] Version the artifact manifest schema when instance records become the default.
