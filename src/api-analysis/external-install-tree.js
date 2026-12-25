@@ -58,12 +58,12 @@ function packageInstallPath(name) {
 
 function lookupPaths(parentInstallPath, dependencyName) {
   const paths = [];
-  let directory = parentInstallPath;
-  while (directory && directory !== ".") {
-    paths.push(posix.join(directory, "node_modules", dependencyName));
-    const next = posix.dirname(directory);
-    if (next === directory) break;
-    directory = next;
+  let packagePath = posix.normalize(parentInstallPath);
+  while (packagePath && packagePath !== ".") {
+    paths.push(posix.join(packagePath, "node_modules", dependencyName));
+    const marker = packagePath.lastIndexOf("/node_modules/");
+    if (marker < 0) break;
+    packagePath = packagePath.slice(0, marker);
   }
   paths.push(packageInstallPath(dependencyName));
   return [...new Set(paths.map((path) => posix.normalize(path)))];
