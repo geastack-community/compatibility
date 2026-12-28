@@ -239,6 +239,9 @@ test("auto-installs a missing required peer in the nearest parent scope", async 
     edge.parent_package === "plugin" && edge.dependency.kind === "peer"
   );
   assert.equal(peerEdge.resolution, "installed");
+  assert.equal(peerEdge.target_instance_id, peer.instance_id);
+  assert.equal(peerEdge.target_package, "peer-lib");
+  assert.equal(peerEdge.target_version, "2.4.0");
   assert.equal(peerEdge.target_install_path, peer.install_path);
   assert.deepEqual(result.unresolved, []);
 });
