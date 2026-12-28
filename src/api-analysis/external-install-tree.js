@@ -317,6 +317,8 @@ export async function resolveExternalInstallTree(solution, options = {}) {
             parent_version: peerRequest.parent_version,
             dependency: { ...peerRequest.dependency },
             target_instance_id: instance.instance_id,
+            target_package: instance.package,
+            target_version: instance.version,
             target_install_path: installPath,
             resolution: "installed"
           });
