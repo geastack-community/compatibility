@@ -310,4 +310,17 @@ A database must be generated for the exact source tree and target profile being 
 
 Use `--clang` to select a Clang-compatible compiler executable and `--timeout-ms` to set the per-invocation timeout. AST extraction is opt-in because it performs a second compiler invocation and may produce large output. The compiler must support the flags emitted by the configured build system. MSVC-specific command lines may require a clang-cl profile; the frontend does not silently translate arbitrary compiler flags.
 
+The AST report also embeds a comparison profile in its `consumer_required_api` inventory. It records the selected consumer package versions, compilation-database content hashes, and any explicit compiler override. Provider versions are intentionally not part of this identity because comparing provider versions is the purpose of the baseline check. A comparison is rejected as `incomparable` when these profiles differ; do not force comparisons across different consumers, compile configurations, or target contexts.
+
+Save a complete report from the earlier provider version as the baseline, then compare it with a report generated using the newer provider artifacts and the same consumer/target profile:
+
+~~~sh
+npm run compare-clang-api -- \
+  --baseline data/api-analysis/clang-baseline.json \
+  --current data/api-analysis/clang-current.json \
+  --output data/api-analysis/clang-comparison.json
+~~~
+
+The command requires complete AST extraction in both reports. It returns `failed` when a required symbol is removed or its observed declaration signature changes, `compatible` only when no such change exists and both inventories have zero unresolved and uncomparable references, and `inconclusive` when unresolved or uncomparable references remain. A profile mismatch returns `incomparable`. An added required symbol is informational. These outcomes are evidence about the analyzed consumer-required source API only; they do not establish ABI, linking, or runtime compatibility.
+
 The starter `config/clang-analysis.json` intentionally has no consumers configured. Add a consumer only after its exact source artifact and reproducible compilation database are available. An empty plan cannot produce a passing result.
