@@ -150,3 +150,36 @@ test("does not merge conflicting declarations that share a mangled identity", ()
   assert.equal(result.edges[0].provider_package, null);
   assert.equal(result.edges[0].resolution, "ambiguous");
 });
+
+test("does not attribute a symbol when any matching declaration has unknown ownership", () => {
+  const declaration = (owner_package, file) => ({
+    kind: "FunctionDecl",
+    name: "provider_api",
+    type: "int ()",
+    symbol_key: "mangled:_Z12provider_apiv",
+    file,
+    owner_package
+  });
+  const result = buildClangReferenceGraph([{
+    consumer_package: "@scope/consumer",
+    source: "src/main.cpp",
+    status: "extracted",
+    declarations: [
+      declaration("@scope/provider", "/provider/include/api.hpp"),
+      declaration(null, "/external/include/api.hpp")
+    ],
+    references: [{
+      kind: "CallExpr",
+      file: "/consumer/src/main.cpp",
+      line: 8,
+      column: 3,
+      target_name: "provider_api",
+      target_symbol_key: "mangled:_Z12provider_apiv",
+      target_package: null
+    }]
+  }]);
+
+  assert.equal(result.summary.ambiguous_references, 1);
+  assert.equal(result.edges[0].provider_package, null);
+  assert.equal(result.edges[0].resolution, "ambiguous");
+});
