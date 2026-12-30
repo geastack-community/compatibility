@@ -188,6 +188,7 @@ export async function analyzeClangProjects({
   let executed = 0;
   let failed = false;
   const astTranslationUnits = [];
+  let astExpected = 0;
   let astIncomplete = false;
 
   for (const consumer of [...plan.consumers].sort((a, b) =>
@@ -280,6 +281,7 @@ export async function analyzeClangProjects({
           failed = true;
           continue;
         }
+        if (databaseSpec.extract_ast === true) astExpected += 1;
         const sourceInfo = await stat(source).catch(() => null);
         if (!sourceInfo?.isFile()) {
           incomplete = true;
@@ -289,6 +291,15 @@ export async function analyzeClangProjects({
             status: "not_run",
             reason: "Translation unit source file is missing"
           });
+          if (databaseSpec.extract_ast === true) {
+            astIncomplete = true;
+            astTranslationUnits.push({
+              consumer_package: consumer.package,
+              source: relative(root, source).split(sep).join("/"),
+              status: "not_run",
+              reason: "Translation unit source file is missing"
+            });
+          }
           continue;
         }
 
