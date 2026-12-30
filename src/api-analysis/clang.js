@@ -49,6 +49,10 @@ function syntaxOnlyArguments(args) {
       i += 1;
       continue;
     }
+    if (arg === "-openmp" || arg.startsWith("-openmp=")) {
+      output.push(arg);
+      continue;
+    }
     if (arg.startsWith("-o") && arg.length > 2) continue;
     if (arg.startsWith("/Fo") && arg.length > 3) continue;
     if (["-c", "-S", "-E", "-M", "-MM", "-MD", "-MMD", "-MP"].includes(arg)) continue;
