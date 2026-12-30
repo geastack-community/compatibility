@@ -124,7 +124,8 @@ export async function analyzeClangProjects({
   artifacts,
   plan,
   clang: clangOverride,
-  timeoutMs = 120000
+  timeoutMs = 120000,
+  runCommand = runCompiler
 } = {}) {
   if (!solution || solution.status !== "constraints_satisfied" || !Array.isArray(solution.selected)) {
     throw new TypeError("Clang analysis requires a constraints_satisfied solver result");
@@ -211,7 +212,6 @@ export async function analyzeClangProjects({
         });
         continue;
       }
-      const compiler = databaseSpec.compiler ?? clangOverride ?? "clang++";
       const databaseResults = [];
       for (const [index, entry] of database.entries.entries()) {
         if (!entry || typeof entry.file !== "string") {
@@ -246,8 +246,9 @@ export async function analyzeClangProjects({
         }
 
         const args = normalizeArguments(entry);
-        const executable = args.shift() || compiler;
-        const result = await runCompiler(compiler || executable, syntaxOnlyArguments(args), cwd, timeoutMs);
+        const executable = args.shift() || "clang++";
+        const compiler = clangOverride ?? databaseSpec.compiler ?? executable;
+        const result = await runCommand(compiler, syntaxOnlyArguments(args), cwd, timeoutMs);
         executed += 1;
         const parsed = parseDiagnostics(result.stderr, cwd, source);
         for (const item of parsed) {
