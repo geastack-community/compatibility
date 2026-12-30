@@ -4,7 +4,8 @@ function compareText(a, b) {
 
 function declarationIdentity(item) {
   return item.symbol_key
-    ? item.symbol_key + "|owner:" + (item.owner_package ?? "unknown")
+    ? [item.symbol_key, "owner:" + (item.owner_package ?? "unknown"),
+      item.kind, item.name, item.type ?? ""].join("|")
     : ["local", item.consumer_package, item.source, item.file, item.line ?? 0,
       item.column ?? 0, item.kind, item.name, item.type ?? ""].join("|");
 }
@@ -92,13 +93,16 @@ export function buildClangReferenceGraph(astTranslationUnits = []) {
     if (!targetPackage && reference.target_symbol_key) {
       candidates = declarationsBySymbol.get(reference.target_symbol_key) ?? [];
       const owners = [...new Set(candidates.map((item) => item.owner_package).filter(Boolean))];
-      if (owners.length === 1) {
+      const variants = new Set(candidates.map((item) =>
+        JSON.stringify({ kind: item.kind, name: item.name, type: item.type ?? null })
+      ));
+      if (owners.length === 1 && variants.size === 1) {
         targetPackage = owners[0];
         const target = candidates.find((item) => item.owner_package === targetPackage);
         targetName = target?.name ?? targetName;
         targetType = target?.type ?? targetType;
         resolution = "cross_translation_unit";
-      } else if (owners.length > 1) {
+      } else if (owners.length > 1 || variants.size > 1) {
         resolution = "ambiguous";
       }
     }
