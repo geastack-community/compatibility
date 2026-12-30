@@ -1,0 +1,127 @@
+function compareText(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function declarationIdentity(item) {
+  return item.symbol_key ??
+    ["local", item.consumer_package, item.source, item.file, item.line ?? 0,
+      item.column ?? 0, item.kind, item.name, item.type ?? ""].join("|");
+}
+
+/**
+ * Merge per-translation-unit AST indexes into a conservative cross-TU graph.
+ * Cross-TU linking is performed only with Clang mangled names; names/types
+ * without a stable linker identity are deliberately left unresolved.
+ */
+export function buildClangReferenceGraph(astTranslationUnits = []) {
+  if (!Array.isArray(astTranslationUnits)) {
+    throw new TypeError("AST translation units must be an array");
+  }
+
+  const declarationsByIdentity = new Map();
+  const declarationsBySymbol = new Map();
+  const references = [];
+  let skippedTranslationUnits = 0;
+
+  for (const unit of astTranslationUnits) {
+    if (!unit || unit.status !== "extracted") {
+      skippedTranslationUnits += 1;
+      continue;
+    }
+    if (!Array.isArray(unit.declarations) || !Array.isArray(unit.references)) {
+      throw new TypeError("Extracted AST translation units require declarations and references");
+    }
+
+    for (const declaration of unit.declarations) {
+      const record = {
+        ...declaration,
+        consumer_package: unit.consumer_package,
+        translation_unit: unit.source
+      };
+      const identity = declarationIdentity(record);
+      if (!declarationsByIdentity.has(identity)) {
+        declarationsByIdentity.set(identity, record);
+      }
+      if (record.symbol_key) {
+        const candidates = declarationsBySymbol.get(record.symbol_key) ?? [];
+        candidates.push(record);
+        declarationsBySymbol.set(record.symbol_key, candidates);
+      }
+    }
+
+    for (const reference of unit.references) {
+      references.push({
+        ...reference,
+        consumer_package: unit.consumer_package,
+        translation_unit: unit.source
+      });
+    }
+  }
+
+  const nodes = [...declarationsByIdentity.values()].sort((a, b) =>
+    compareText(declarationIdentity(a), declarationIdentity(b))
+  );
+
+  const edges = references.map((reference) => {
+    let targetPackage = reference.target_package ?? null;
+    let targetName = reference.target_name ?? reference.name ?? null;
+    let targetType = reference.target_type ?? reference.declaration_type ?? null;
+    let resolution = targetPackage ? "translation_unit" : "unresolved";
+    let candidates = [];
+
+    if (!targetPackage && reference.target_symbol_key) {
+      candidates = declarationsBySymbol.get(reference.target_symbol_key) ?? [];
+      const owners = [...new Set(candidates.map((item) => item.owner_package).filter(Boolean))];
+      if (owners.length === 1) {
+        targetPackage = owners[0];
+        const target = candidates.find((item) => item.owner_package === targetPackage);
+        targetName = target?.name ?? targetName;
+        targetType = target?.type ?? targetType;
+        resolution = "cross_translation_unit";
+      } else if (owners.length > 1) {
+        resolution = "ambiguous";
+      }
+    }
+
+    return {
+      consumer_package: reference.consumer_package,
+      source: reference.file,
+      translation_unit: reference.translation_unit,
+      line: reference.line,
+      column: reference.column,
+      reference_kind: reference.kind,
+      target_name: targetName,
+      target_type: targetType,
+      target_symbol_key: reference.target_symbol_key ?? null,
+      provider_package: targetPackage,
+      resolution
+    };
+  }).sort((a, b) =>
+    compareText(a.consumer_package ?? "", b.consumer_package ?? "") ||
+    compareText(a.translation_unit ?? "", b.translation_unit ?? "") ||
+    (a.line ?? 0) - (b.line ?? 0) ||
+    (a.column ?? 0) - (b.column ?? 0) ||
+    compareText(a.target_name ?? "", b.target_name ?? "")
+  );
+
+  return {
+    schema_version: 1,
+    nodes,
+    edges,
+    summary: {
+      translation_units: astTranslationUnits.length,
+      extracted_translation_units: astTranslationUnits.length - skippedTranslationUnits,
+      skipped_translation_units: skippedTranslationUnits,
+      declarations: nodes.length,
+      references: edges.length,
+      resolved_references: edges.filter((edge) =>
+        edge.resolution === "translation_unit" || edge.resolution === "cross_translation_unit"
+      ).length,
+      cross_translation_unit_references: edges.filter((edge) =>
+        edge.resolution === "cross_translation_unit"
+      ).length,
+      unresolved_references: edges.filter((edge) => edge.resolution === "unresolved").length,
+      ambiguous_references: edges.filter((edge) => edge.resolution === "ambiguous").length
+    }
+  };
+}
