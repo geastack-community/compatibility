@@ -53,13 +53,9 @@ test("fingerprints command-form compilation database entries", () => {
   const value = database(root);
   const entry = value.entries[0];
   delete entry.arguments;
-  entry.command = [
-    "/usr/bin/clang++",
-    "-std=c++20",
-    "-I",
-    '"' + join(value.provider, "include") + '"',
-    '"' + join(value.consumer, "src", "main.cpp") + '"'
-  ].join(" ");
+  entry.command = entry.arguments.map((arg) =>
+    arg.includes(" ") ? JSON.stringify(arg) : arg
+  ).join(" ");
   assert.equal(fingerprint(value), fingerprint(database(root)));
 });
 
