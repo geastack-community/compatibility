@@ -8,24 +8,31 @@ const DECLARATION_KINDS = new Set([
   "TypeAliasTemplateDecl", "ConceptDecl"
 ]);
 
-function locationFile(location) {
-  if (!location || typeof location !== "object") return null;
-  for (const candidate of [location, location.expansionLoc, location.spellingLoc]) {
-    if (candidate && typeof candidate.file === "string") return candidate.file;
-  }
-  return null;
-}
-
 function sourceLocation(node, fallback, cwd, context) {
   const loc = node.loc ?? node.range?.begin ?? null;
-  if (!loc) return { file: fallback, line: null, column: null, offset: null };
-  const file = locationFile(loc);
-  if (file) context.lastFile = isAbsolute(file) ? file : resolve(cwd, file);
+  if (!loc || typeof loc !== "object") {
+    return { file: context.lastFile ?? fallback, line: null, column: null, offset: null };
+  }
+  // For macro locations, expansionLoc identifies the use site while
+  // spellingLoc identifies the macro definition. Prefer the expansion site
+  // for consumer/provider ownership and source coordinates.
+  const candidates = [loc.expansionLoc, loc, loc.spellingLoc].filter(
+    (candidate) => candidate && typeof candidate === "object"
+  );
+  const selected = candidates.find((candidate) =>
+    typeof candidate.file === "string" || candidate.line != null ||
+    candidate.col != null || candidate.offset != null
+  ) ?? loc;
+  if (typeof selected.file === "string") {
+    context.lastFile = isAbsolute(selected.file)
+      ? selected.file
+      : resolve(cwd, selected.file);
+  }
   return {
     file: context.lastFile ?? fallback,
-    line: loc?.line ?? null,
-    column: loc?.col ?? null,
-    offset: loc?.offset ?? null
+    line: selected.line ?? null,
+    column: selected.col ?? null,
+    offset: selected.offset ?? null
   };
 }
 
