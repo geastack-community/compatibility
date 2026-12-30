@@ -94,3 +94,42 @@ test("ignores implicit declarations and keeps unresolved references explicit", (
   assert.equal(result.references[0].target_package, null);
   assert.equal(result.summary.unresolved_reference_targets, 1);
 });
+
+
+test("enriches sparse reference metadata from its local declaration", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      id: "provider-api",
+      kind: "FunctionDecl",
+      name: "provider_api",
+      mangledName: "_Z12provider_apiv",
+      type: { qualType: "int ()" },
+      loc: { file: "/provider/include/api.hpp", line: 4, col: 1 }
+    }, {
+      kind: "FunctionDecl",
+      name: "consumer_call",
+      type: { qualType: "int ()" },
+      loc: { file: "/consumer/main.cpp", line: 8, col: 1 },
+      inner: [{
+        kind: "CallExpr",
+        loc: { line: 9, col: 3 },
+        referencedDecl: { id: "provider-api", kind: "FunctionDecl", name: "provider_api" }
+      }]
+    }]
+  }, {
+    source: "/consumer/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  assert.equal(result.references.length, 1);
+  assert.equal(result.references[0].target_package, "@scope/provider");
+  assert.equal(result.references[0].target_symbol_key, "mangled:_Z12provider_apiv");
+  assert.equal(result.references[0].declaration_kind, "FunctionDecl");
+  assert.equal(result.references[0].target_type, "int ()");
+});
