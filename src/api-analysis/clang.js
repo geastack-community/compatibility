@@ -194,12 +194,20 @@ export async function analyzeClangProjects({
         throw new TypeError("Each compilation database requires path and directory");
       }
       const root = resolve(artifact.path);
+      const rootReal = await realpath(root);
       const databasePath = resolve(root, databaseSpec.path);
       const directory = resolve(root, databaseSpec.directory);
       if (!within(root, databasePath) || !within(root, directory)) {
         throw new Error("Compilation database path and directory must remain inside the consumer artifact");
       }
-      const database = await readCompilationDatabase(databasePath).catch((error) => ({
+      const [databaseReal, directoryReal] = await Promise.all([
+        realpath(databasePath).catch(() => null),
+        realpath(directory).catch(() => null)
+      ]);
+      if (!databaseReal || !directoryReal || !within(rootReal, databaseReal) || !within(rootReal, directoryReal)) {
+        throw new Error("Compilation database and working directory must resolve inside the consumer artifact");
+      }
+      const database = await readCompilationDatabase(databaseReal).catch((error) => ({
         error: error.message
       }));
       if (database.error) {
@@ -219,7 +227,12 @@ export async function analyzeClangProjects({
         }
         const cwd = resolve(entry.directory ?? directory);
         const source = resolve(cwd, entry.file);
-        if (!within(root, source)) {
+        const [cwdReal, sourceReal] = await Promise.all([
+          realpath(cwd).catch(() => null),
+          realpath(source).catch(() => null)
+        ]);
+        if (!within(root, cwd) || !cwdReal || !within(rootReal, cwdReal) ||
+          !within(root, source) || !sourceReal || !within(rootReal, sourceReal)) {
           diagnostics.push({
             code: "CLANG_SOURCE_OUTSIDE_CONSUMER_ARTIFACT",
             severity: "error",
