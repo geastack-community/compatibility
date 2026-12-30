@@ -65,7 +65,7 @@ export function validateArchiveEntries(listing, verboseListing = "") {
     }
     if (segments.length === 1 && !normalized.endsWith("/")) {
       const directoryEntry = verboseEntries.find((line) =>
-        line[0] === "d" && line.endsWith(" " + entry)
+        line[0] === "d" && (line.endsWith(" " + entry) || line.endsWith(" " + entry + "/"))
       );
       if (!directoryEntry) throw new Error(`Unsafe archive root entry in npm tarball: ${entry}`);
     }
