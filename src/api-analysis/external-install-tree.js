@@ -236,6 +236,20 @@ export async function resolveExternalInstallTree(solution, options = {}) {
         continue;
       }
 
+      if (kind === "peer" && requests.every((peerRequest) =>
+        peerRequest.dependency.optional === true
+      )) {
+        for (const peerRequest of requests) {
+          skipped.push({
+            package: name,
+            status: "optional_peer_not_provided",
+            range: peerRequest.dependency.range,
+            from: peerRequest.source
+          });
+        }
+        continue;
+      }
+
       const installPath = candidates[0];
       const occupied = instances.get(installPath);
       const occupiedInternal = internalByPath.get(installPath);
@@ -341,8 +355,12 @@ export async function resolveExternalInstallTree(solution, options = {}) {
           });
         }
         for (const [childName, childRange] of Object.entries(instance.peer_dependencies)) {
-          if (instance.peer_dependencies_meta?.[childName]?.optional !== true) {
-            enqueue(childParent, { name: childName, range: childRange, kind: "peer" }, {
+          enqueue(childParent, {
+            name: childName,
+            range: childRange,
+            kind: "peer",
+            optional: instance.peer_dependencies_meta?.[childName]?.optional === true
+          }, {
               package: instance.package, version: instance.version
             });
           }
