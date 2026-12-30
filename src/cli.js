@@ -6,6 +6,7 @@ import { solveDependencyGraph } from "./solver.js";
 import { acquireSelectedArtifacts } from "./api-analysis/artifacts.js";
 import { analyzeTypeScriptProjects } from "./api-analysis/typescript.js";
 import { analyzeClangProjects } from "./api-analysis/clang.js";
+import { compareClangConsumerApiSurfaces } from "./api-analysis/clang-api.js";
 import { validateBuilds } from "./build-validation.js";
 import { validateSourceBuilds } from "./source-build-validation.js";
 import { validateIntegration } from "./integration-validation.js";
@@ -176,6 +177,27 @@ async function analyzeClang() {
   if (result.status === "failed") process.exitCode = 1;
 }
 
+async function compareClangApi() {
+  const baselinePath = argument("--baseline", "");
+  const currentPath = argument("--current", "");
+  const outputPath = argument("--output", "data/api-analysis/clang-comparison.json");
+  const [baselineReport, currentReport] = await Promise.all([
+    readJson(baselinePath, "Clang baseline report"),
+    readJson(currentPath, "current Clang report")
+  ]);
+  if (baselineReport.ast?.status !== "extracted" || currentReport.ast?.status !== "extracted") {
+    throw new Error("Both Clang reports must have complete AST extraction before comparison");
+  }
+  const result = compareClangConsumerApiSurfaces(baselineReport.ast.consumer_required_api, currentReport.ast.consumer_required_api);
+  const report = { ...result, frontend: "clang", baseline: baselinePath, current: currentPath, baseline_solution_sha256: baselineReport.solution_sha256 ?? null, current_solution_sha256: currentReport.solution_sha256 ?? null };
+  await writeSnapshot(report, outputPath);
+  console.log(`Clang API comparison status: ${report.status}`);
+  console.log(`Removed: ${report.summary.removed}; signature changed: ${report.summary.signature_changed}; added: ${report.summary.added}`);
+  if (report.reason) console.log(`Reason: ${report.reason}`);
+  console.log(`Report: ${outputPath}`);
+  if (report.status !== "compatible") process.exitCode = 1;
+}
+
 async function validateBuild() {
   const solutionPath = argument("--solution", "data/solutions/latest.json");
   const artifactsPath = argument("--artifacts", "data/artifacts/latest.json");
@@ -285,6 +307,7 @@ async function main() {
   if (command === "acquire-artifacts") return acquireArtifacts();
   if (command === "analyze-api") return analyzeApi();
   if (command === "analyze-clang") return analyzeClang();
+  if (command === "compare-clang-api") return compareClangApi();
   if (command === "validate-builds") return validateBuild();
   if (command === "validate-source-builds") return validateSourceBuild();
   if (command === "validate-integration") return validateIntegrationArtifacts();
@@ -295,6 +318,7 @@ async function main() {
   console.error("  npm run acquire-artifacts -- --solution <file> --output <directory> [--external-resolver flat|install-tree] [--libc glibc|musl]");
   console.error("  npm run analyze-api -- --solution <file> --artifacts <file> --plan <file> --output <file>");
   console.error("  npm run analyze-clang -- --solution <file> --artifacts <file> --plan <file> --output <file> [--clang <executable>] [--timeout-ms <ms>]");
+  console.error("  npm run compare-clang-api -- --baseline <report> --current <report> --output <file>");
   console.error("  npm run validate-builds -- --solution <file> --artifacts <file> --plan <file> --output <file>");
   console.error("  npm run validate-source-builds -- --solution <file> --snapshot <file> --plan <file> --workspace <dir> --output <file>");
   console.error("  npm run validate-integration -- --solution <file> --artifacts <file> --plan <file> --workspace <dir> --output <file>");
