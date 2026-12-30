@@ -118,3 +118,47 @@ test("reports missing compilation databases as not_run rather than a pass", asyn
     await rm(input.root, { recursive: true, force: true });
   }
 });
+
+
+test("rejects translation-unit symlinks that escape the consumer artifact", async () => {
+  const input = await fixture();
+  const outside = join(input.root, "outside.cpp");
+  await writeFile(outside, "int outside() { return 1; }\\n");
+  await rm(join(input.artifacts.packages[0].path, "sample.cpp"));
+  const { symlink } = await import("node:fs/promises");
+  await symlink(outside, join(input.artifacts.packages[0].path, "sample.cpp"));
+  let invoked = false;
+  try {
+    const result = await analyzeClangProjects({
+      ...input,
+      runCommand: async () => {
+        invoked = true;
+        return { code: 0, stdout: "", stderr: "", error: null, timedOut: false };
+      }
+    });
+    assert.equal(invoked, false);
+    assert.equal(result.status, "failed");
+    assert.equal(result.diagnostics[0].code, "CLANG_SOURCE_OUTSIDE_CONSUMER_ARTIFACT");
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
+
+test("allows an explicit Clang executable override", async () => {
+  const input = await fixture();
+  const calls = [];
+  try {
+    const result = await analyzeClangProjects({
+      ...input,
+      clang: "clang-custom",
+      runCommand: async (executable) => {
+        calls.push(executable);
+        return { code: 0, stdout: "", stderr: "", error: null, timedOut: false };
+      }
+    });
+    assert.equal(result.status, "static_api_passed");
+    assert.deepEqual(calls, ["clang-custom"]);
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
