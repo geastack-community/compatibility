@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
-import { basename, isAbsolute, relative, resolve, sep } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
 
 function within(root, file) {
@@ -309,7 +309,7 @@ export async function analyzeClangProjects({
     schema_version: 1,
     status,
     frontend: "clang",
-    compiler: clangOverride ?? "clang++",
+    compiler: clangOverride ?? "compile_commands.json executable",
     solution_sha256: createHash("sha256").update(JSON.stringify(solution)).digest("hex"),
     selected: solution.selected.map((item) => ({ package: item.package, version: item.version })),
     configurations,
