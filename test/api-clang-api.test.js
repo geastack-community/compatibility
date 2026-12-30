@@ -44,6 +44,15 @@ test("builds a provider API inventory from resolved consumer references", () => 
         consumer_package: "@scope/consumer",
         source: "src/main.cpp",
         line: 12,
+        provider_package: "@scope/provider",
+        target_name: "unmangled_api",
+        target_symbol_key: null,
+        resolution: "translation_unit"
+      },
+      {
+        consumer_package: "@scope/consumer",
+        source: "src/main.cpp",
+        line: 14,
         provider_package: null,
         target_name: "unknown",
         target_symbol_key: null,
@@ -57,6 +66,8 @@ test("builds a provider API inventory from resolved consumer references", () => 
   assert.equal(result.entries[0].signature.type, "int (int)");
   assert.equal(result.entries[0].consumers.length, 2);
   assert.equal(result.summary.unresolved_references, 1);
+  assert.equal(result.summary.uncomparable_references, 1);
+  assert.equal(result.uncomparable[0].target_name, "unmangled_api");
 });
 
 test("compares required API signatures and reports removals and additions", () => {
