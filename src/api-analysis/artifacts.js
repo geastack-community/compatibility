@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
@@ -51,7 +51,11 @@ export async function acquireSelectedArtifacts(solution, options = {}) {
   if (solution.selected.length === 0) throw new TypeError("Solver result contains no selected packages");
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   if (typeof fetchImpl !== "function") throw new TypeError("A Fetch API implementation is required");
-  const outputRoot = resolve(options.outputDir ?? "data/artifacts/latest");
+  const outputBase = resolve(options.outputDir ?? "data/artifacts/latest");
+  // Every acquisition is published under a fresh immutable generation. The
+  // manifest can then switch to the new root without invalidating readers of
+  // the previous manifest or exposing partially refreshed package contents.
+  const outputRoot = join(outputBase, "generations", randomUUID());
   await mkdir(outputRoot, { recursive: true });
 
   const packages = [];
