@@ -103,9 +103,14 @@ async function acquireArtifacts() {
   if (!["flat", "install-tree"].includes(resolver)) {
     throw new Error("--external-resolver must be flat or install-tree");
   }
+  const libc = argument("--libc", undefined);
+  if (libc !== undefined && !["glibc", "musl"].includes(libc)) {
+    throw new Error("--libc must be glibc or musl");
+  }
   const result = await acquireSelectedArtifacts(solution, {
     outputDir: outputPath,
-    externalResolver: resolver === "install-tree" ? "install-tree" : undefined
+    externalResolver: resolver === "install-tree" ? "install-tree" : undefined,
+    libc
   });
   await writeSnapshot(result, manifestPath);
   console.log(`Artifact acquisition status: ${result.status}`);
@@ -255,7 +260,7 @@ async function main() {
   console.error("  npm run collect -- [--config config/sources.json] [--output data/snapshots/latest.json]");
   console.error("  npm run graph -- [--input data/snapshots/latest.json] [--output data/graphs/latest.json]");
   console.error("  npm run solve -- --roots <package[@range],...> [--input data/graphs/latest.json]");
-  console.error("  npm run acquire-artifacts -- --solution <file> --output <directory>");
+  console.error("  npm run acquire-artifacts -- --solution <file> --output <directory> [--external-resolver flat|install-tree] [--libc glibc|musl]");
   console.error("  npm run analyze-api -- --solution <file> --artifacts <file> --plan <file> --output <file>");
   console.error("  npm run validate-builds -- --solution <file> --artifacts <file> --plan <file> --output <file>");
   console.error("  npm run validate-source-builds -- --solution <file> --snapshot <file> --plan <file> --workspace <dir> --output <file>");
