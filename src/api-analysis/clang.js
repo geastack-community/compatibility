@@ -140,6 +140,7 @@ export async function analyzeClangProjects({
   plan,
   clang: clangOverride,
   timeoutMs = 120000,
+  astMaxBytes = 64 * 1024 * 1024,
   runCommand = runCompiler
 } = {}) {
   if (!solution || solution.status !== "constraints_satisfied" || !Array.isArray(solution.selected)) {
@@ -148,7 +149,10 @@ export async function analyzeClangProjects({
   if (!artifacts || artifacts.status !== "artifacts_acquired" || !Array.isArray(artifacts.packages)) {
     throw new TypeError("Clang analysis requires verified acquired artifacts");
   }
-  if (!Number.isSafeInteger(astMaxBytes) || astMaxBytes < 1024 * 1024) {\n    throw new RangeError("astMaxBytes must be a safe integer of at least 1 MiB");\n  }\n  if (!plan || plan.schema_version !== 1 || !Array.isArray(plan.consumers)) {
+  if (!Number.isSafeInteger(astMaxBytes) || astMaxBytes < 1024 * 1024) {\n    throw new RangeError("astMaxBytes must be a safe integer of at least 1 MiB");\n  }\n  if (!Number.isSafeInteger(astMaxBytes) || astMaxBytes < 1024 * 1024) {
+    throw new RangeError("astMaxBytes must be a safe integer of at least 1 MiB");
+  }
+  if (!plan || plan.schema_version !== 1 || !Array.isArray(plan.consumers)) {
     throw new TypeError("Clang analysis plan must have schema_version 1 and a consumers array");
   }
 
