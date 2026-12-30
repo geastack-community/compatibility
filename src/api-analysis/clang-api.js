@@ -1,0 +1,154 @@
+function compareText(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function signatureOf(item) {
+  return {
+    kind: item.target_kind ?? null,
+    type: item.target_type ?? null
+  };
+}
+
+function signatureKey(signature) {
+  return JSON.stringify(signature);
+}
+
+/**
+ * Build the API actually required by analyzed consumers.
+ * This is not a declaration of the provider's complete public API.
+ */
+export function buildClangConsumerApiSurface(referenceGraph) {
+  if (!referenceGraph || !Array.isArray(referenceGraph.edges)) {
+    throw new TypeError("A Clang reference graph is required");
+  }
+
+  const requirements = new Map();
+  const unresolved = [];
+  for (const edge of referenceGraph.edges) {
+    if (!edge.provider_package || !edge.target_symbol_key ||
+      !["translation_unit", "cross_translation_unit"].includes(edge.resolution)) {
+      unresolved.push({
+        consumer_package: edge.consumer_package,
+        source: edge.source,
+        line: edge.line,
+        target_name: edge.target_name,
+        target_symbol_key: edge.target_symbol_key ?? null,
+        resolution: edge.resolution
+      });
+      continue;
+    }
+
+    const key = edge.provider_package + "|" + edge.target_symbol_key;
+    const requirement = requirements.get(key) ?? {
+      provider_package: edge.provider_package,
+      symbol_key: edge.target_symbol_key,
+      name: edge.target_name ?? null,
+      signature: signatureOf(edge),
+      consumers: []
+    };
+    requirement.consumers.push({
+      package: edge.consumer_package,
+      source: edge.source,
+      line: edge.line
+    });
+    requirements.set(key, requirement);
+  }
+
+  const entries = [...requirements.values()].map((item) => ({
+    ...item,
+    consumers: item.consumers.sort((a, b) =>
+      compareText(a.package ?? "", b.package ?? "") ||
+      compareText(a.source ?? "", b.source ?? "") ||
+      (a.line ?? 0) - (b.line ?? 0)
+    )
+  })).sort((a, b) =>
+    compareText(a.provider_package, b.provider_package) ||
+    compareText(a.symbol_key, b.symbol_key)
+  );
+
+  return {
+    schema_version: 1,
+    kind: "consumer_required_api",
+    entries,
+    unresolved,
+    summary: {
+      required_symbols: entries.length,
+      provider_packages: new Set(entries.map((item) => item.provider_package)).size,
+      consumers: new Set(entries.flatMap((item) => item.consumers.map((consumer) => consumer.package))).size,
+      unresolved_references: unresolved.length
+    }
+  };
+}
+
+/**
+ * Compare two consumer-required API inventories.
+ * Inputs must represent equivalent consumer and target profiles.
+ */
+export function compareClangConsumerApiSurfaces(previous, current) {
+  for (const value of [previous, current]) {
+    if (!value || value.kind !== "consumer_required_api" || !Array.isArray(value.entries)) {
+      throw new TypeError("Both inputs must be consumer_required_api surfaces");
+    }
+  }
+
+  const keyOf = (item) => item.provider_package + "|" + item.symbol_key;
+  const before = new Map(previous.entries.map((item) => [keyOf(item), item]));
+  const after = new Map(current.entries.map((item) => [keyOf(item), item]));
+  const findings = [];
+
+  for (const [key, oldEntry] of before) {
+    const newEntry = after.get(key);
+    if (!newEntry) {
+      findings.push({
+        code: "CLANG_REQUIRED_API_REMOVED",
+        severity: "error",
+        provider_package: oldEntry.provider_package,
+        symbol_key: oldEntry.symbol_key,
+        name: oldEntry.name,
+        previous_signature: oldEntry.signature,
+        current_signature: null
+      });
+      continue;
+    }
+    if (signatureKey(oldEntry.signature) !== signatureKey(newEntry.signature)) {
+      findings.push({
+        code: "CLANG_REQUIRED_API_SIGNATURE_CHANGED",
+        severity: "error",
+        provider_package: oldEntry.provider_package,
+        symbol_key: oldEntry.symbol_key,
+        name: newEntry.name ?? oldEntry.name,
+        previous_signature: oldEntry.signature,
+        current_signature: newEntry.signature
+      });
+    }
+  }
+
+  for (const [key, newEntry] of after) {
+    if (!before.has(key)) {
+      findings.push({
+        code: "CLANG_REQUIRED_API_ADDED",
+        severity: "info",
+        provider_package: newEntry.provider_package,
+        symbol_key: newEntry.symbol_key,
+        name: newEntry.name,
+        previous_signature: null,
+        current_signature: newEntry.signature
+      });
+    }
+  }
+
+  findings.sort((a, b) =>
+    compareText(a.provider_package, b.provider_package) ||
+    compareText(a.symbol_key, b.symbol_key)
+  );
+  return {
+    schema_version: 1,
+    status: findings.some((item) => item.severity === "error") ? "failed" : "compatible",
+    findings,
+    summary: {
+      removed: findings.filter((item) => item.code === "CLANG_REQUIRED_API_REMOVED").length,
+      signature_changed: findings.filter((item) => item.code === "CLANG_REQUIRED_API_SIGNATURE_CHANGED").length,
+      added: findings.filter((item) => item.code === "CLANG_REQUIRED_API_ADDED").length
+    }
+  };
+}
