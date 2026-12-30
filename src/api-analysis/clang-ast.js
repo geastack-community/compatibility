@@ -56,9 +56,13 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
 
   function visit(node) {
     if (!node || typeof node !== "object") return;
+    // Clang JSON AST omits repeated file names from source locations. Advance
+    // the location context for every AST node, not only extracted declarations
+    // and references, so intervening expression/statement locations are not
+    // skipped when determining the file of a later node.
+    const location = sourceLocation(node, source, cwd, locationContext);
     if (typeof node.kind === "string" && DECLARATION_KINDS.has(node.kind) &&
       typeof node.name === "string" && node.name.length > 0 && !node.isImplicit) {
-      const location = sourceLocation(node, source, cwd, locationContext);
       const record = {
         id: typeof node.id === "string" ? node.id : null,
         kind: node.kind,
@@ -82,7 +86,6 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
         ? { id: node.referencedMemberDecl, kind: "MemberDecl", name: null }
         : null);
     if (referenced && typeof referenced === "object") {
-      const location = sourceLocation(node, source, cwd, locationContext);
       references.push({
         kind: node.kind ?? "UnknownReference",
         name: referenced.name ?? null,
