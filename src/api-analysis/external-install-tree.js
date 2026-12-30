@@ -542,16 +542,68 @@ export async function acquireExternalInstallTreeArtifacts(solution, options = {}
     }
   }
 
+  // Keep only instances reachable from successfully acquired root requests.
+  // An optional parent can be rejected by its verified archive even when its
+  // registry manifest admitted the host; its otherwise orphaned subtree must
+  // not affect the published artifact inventory or failure status.
+  const acquiredIds = new Set(acquired.map((item) => item.instance_id));
+  const rootInstanceIds = new Set(resolved.edges
+    .filter((edge) => edge.parent_instance_id === null && edge.target_instance_id)
+    .map((edge) => edge.target_instance_id));
+  const reachableIds = new Set();
+  const queue = resolved.edges
+    .filter((edge) => edge.parent_instance_id === null && edge.target_instance_id &&
+      acquiredIds.has(edge.target_instance_id))
+    .map((edge) => edge.target_instance_id);
+  while (queue.length > 0) {
+    const instanceId = queue.shift();
+    if (reachableIds.has(instanceId)) continue;
+    reachableIds.add(instanceId);
+    for (const edge of resolved.edges) {
+      if (edge.parent_instance_id === instanceId && edge.target_instance_id &&
+        acquiredIds.has(edge.target_instance_id)) {
+        queue.push(edge.target_instance_id);
+      }
+    }
+  }
+  const allParentKeys = new Set(resolved.instances.map((item) =>
+    JSON.stringify([item.package, item.version])
+  ));
+  const reachableParentKeys = new Set(resolved.instances
+    .filter((item) => reachableIds.has(item.instance_id))
+    .map((item) => JSON.stringify([item.package, item.version])));
+  const retainedFailures = failures.filter((item) => {
+    if (item.instance_id) {
+      return rootInstanceIds.has(item.instance_id) || reachableIds.has(item.instance_id);
+    }
+    if (item.from) {
+      const key = JSON.stringify([item.from.package, item.from.version]);
+      if (allParentKeys.has(key)) return reachableParentKeys.has(key);
+    }
+    return true;
+  });
+  const retainedSkipped = resolved.skipped.filter((item) => {
+    if (!item.from) return true;
+    const key = JSON.stringify([item.from.package, item.from.version]);
+    return !allParentKeys.has(key) || reachableParentKeys.has(key);
+  });
+  const retainedInstances = resolved.instances.filter((item) => reachableIds.has(item.instance_id));
+  const retainedEdges = resolved.edges.filter((edge) =>
+    (!edge.parent_instance_id || reachableIds.has(edge.parent_instance_id)) &&
+    (!edge.target_instance_id || reachableIds.has(edge.target_instance_id))
+  );
+  const retainedAcquired = acquired.filter((item) => reachableIds.has(item.instance_id));
+
   return {
     schema_version: 1,
-    status: failures.length === 0 ? "artifacts_acquired" : "partial",
+    status: retainedFailures.length === 0 ? "artifacts_acquired" : "partial",
     output_root: outputRoot,
     external_install_tree_root: treeRoot,
     external_platform: resolved.platform,
-    instances: resolved.instances,
-    edges: resolved.edges,
-    external_install_tree_packages: acquired,
-    external_unresolved: failures,
-    external_skipped: resolved.skipped
+    instances: retainedInstances,
+    edges: retainedEdges,
+    external_install_tree_packages: retainedAcquired,
+    external_unresolved: retainedFailures,
+    external_skipped: retainedSkipped
   };
 }
