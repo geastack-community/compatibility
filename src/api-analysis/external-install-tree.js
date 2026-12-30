@@ -21,14 +21,15 @@ function validPackageName(name) {
 
 function matchesPlatformField(value, current) {
   if (value === undefined || value === null) return true;
-  if (typeof current !== "string" || current.length === 0) return false;
   const entries = (Array.isArray(value) ? value : [value])
     .filter((item) => typeof item === "string" && item.length > 0);
   if (entries.length === 0) return true;
+  if (entries.includes("any") && (typeof current !== "string" || current.length === 0)) return true;
+  if (typeof current !== "string" || current.length === 0) return false;
   const excluded = entries.filter((item) => item.startsWith("!")).map((item) => item.slice(1));
   if (excluded.includes(current)) return false;
   const included = entries.filter((item) => !item.startsWith("!"));
-  return included.length === 0 || included.includes(current);
+  return included.length === 0 || included.includes("any") || included.includes(current);
 }
 
 function manifestSupportsPlatform(manifest, platform) {
