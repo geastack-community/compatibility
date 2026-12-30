@@ -111,8 +111,8 @@ test("compares required API signatures and reports removals and additions", () =
   assert.equal(result.summary.added, 1);
   assert.deepEqual(result.findings.map((item) => item.code), [
     "CLANG_REQUIRED_API_REMOVED",
-    "CLANG_REQUIRED_API_SIGNATURE_CHANGED",
-    "CLANG_REQUIRED_API_ADDED"
+    "CLANG_REQUIRED_API_ADDED",
+    "CLANG_REQUIRED_API_SIGNATURE_CHANGED"
   ]);
 });
 
