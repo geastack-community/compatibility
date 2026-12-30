@@ -3,8 +3,9 @@ function compareText(a, b) {
 }
 
 function declarationIdentity(item) {
-  return item.symbol_key ??
-    ["local", item.consumer_package, item.source, item.file, item.line ?? 0,
+  return item.symbol_key
+    ? item.symbol_key + "|owner:" + (item.owner_package ?? "unknown")
+    : ["local", item.consumer_package, item.source, item.file, item.line ?? 0,
       item.column ?? 0, item.kind, item.name, item.type ?? ""].join("|");
 }
 
@@ -33,13 +34,24 @@ export function buildClangReferenceGraph(astTranslationUnits = []) {
     }
 
     for (const declaration of unit.declarations) {
+      const location = {
+        file: declaration.file,
+        line: declaration.line ?? null,
+        column: declaration.column ?? null,
+        owner_package: declaration.owner_package ?? null,
+        translation_unit: unit.source
+      };
       const record = {
         ...declaration,
         consumer_package: unit.consumer_package,
-        translation_unit: unit.source
+        translation_unit: unit.source,
+        locations: [location]
       };
       const identity = declarationIdentity(record);
-      if (!declarationsByIdentity.has(identity)) {
+      const existing = declarationsByIdentity.get(identity);
+      if (existing) {
+        existing.locations.push(location);
+      } else {
         declarationsByIdentity.set(identity, record);
       }
       if (record.symbol_key) {
@@ -58,7 +70,15 @@ export function buildClangReferenceGraph(astTranslationUnits = []) {
     }
   }
 
-  const nodes = [...declarationsByIdentity.values()].sort((a, b) =>
+  const nodes = [...declarationsByIdentity.values()].map((node) => ({
+    ...node,
+    locations: node.locations.sort((a, b) =>
+      compareText(a.file ?? "", b.file ?? "") ||
+      (a.line ?? 0) - (b.line ?? 0) ||
+      (a.column ?? 0) - (b.column ?? 0) ||
+      compareText(a.translation_unit ?? "", b.translation_unit ?? "")
+    )
+  })).sort((a, b) =>
     compareText(declarationIdentity(a), declarationIdentity(b))
   );
 
