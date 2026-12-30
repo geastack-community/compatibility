@@ -59,12 +59,13 @@ function childDependencies(record) {
   for (const [name, range] of Object.entries(record.optional_dependencies ?? {})) {
     dependencies.set(name, { range, kind: "optional" });
   }
+  const peers = [];
   for (const [name, range] of Object.entries(record.peer_dependencies ?? {})) {
-    if (record.peer_dependencies_meta?.[name]?.optional !== true && !dependencies.has(name)) {
-      dependencies.set(name, { range, kind: "peer" });
+    if (record.peer_dependencies_meta?.[name]?.optional !== true) {
+      peers.push([name, { range, kind: "peer" }]);
     }
   }
-  return dependencies;
+  return [...dependencies.entries(), ...peers];
 }
 
 function removeConstraintsFromParent(constraints, parent, version) {
@@ -76,10 +77,10 @@ function removeConstraintsFromParent(constraints, parent, version) {
     if (remaining.length === items.length) continue;
     if (remaining.length === 0) {
       constraints.delete(name);
-      orphaned.push(name);
     } else {
       constraints.set(name, remaining);
     }
+    orphaned.push(name);
   }
   return orphaned;
 }
@@ -204,8 +205,17 @@ export async function resolveExternalPackages(solution, options = {}) {
           const replacementVersion = candidates[0];
           if (replacementVersion) {
             const manifest = metadata.versions[replacementVersion];
-            const orphaned = removeConstraintsFromParent(constraints, name, existing.version);
-            pruneOrphanedPackages(orphaned, constraints, selected, unresolved, skipped, pending);
+            const affected = removeConstraintsFromParent(constraints, name, existing.version);
+            for (const child of affected) {
+              if (constraints.has(child)) pending.add(child);
+            }
+            pruneOrphanedPackages(affected, constraints, selected, unresolved, skipped, pending);
+            for (const [child, issue] of unresolved) {
+              if (issue.status === "selected_internal_version_conflict" &&
+                issue.from?.package === name && issue.from?.version === existing.version) {
+                unresolved.delete(child);
+              }
+            }
 
             const replacement = {
               ...existing,
@@ -227,7 +237,25 @@ export async function resolveExternalPackages(solution, options = {}) {
             // the new one.
             for (const [child, dependency] of childDependencies(replacement)) {
               const { range, kind } = dependency;
-              if (!validPackageName(child) || typeof range !== "string" || internal.has(child)) continue;
+              if (!validPackageName(child) || typeof range !== "string") continue;
+              if (internal.has(child)) {
+                if (satisfiesRange(internal.get(child), range) !== true) {
+                  const conflict = {
+                    package: child,
+                    status: "selected_internal_version_conflict",
+                    selected_version: internal.get(child),
+                    from: { package: name, version: replacementVersion },
+                    constraints: [{ range, from: { package: name, version: replacementVersion } }]
+                  };
+                  if (kind === "optional") {
+                    skipped.set(child, { ...conflict, status: "optional_internal_version_conflict" });
+                  } else {
+                    unresolved.set(child, conflict);
+                    skipped.delete(child);
+                  }
+                }
+                continue;
+              }
               const before = constraints.get(child)?.length ?? 0;
               addConstraint(constraints, child, range, { package: name, version: replacementVersion }, kind);
               const after = constraints.get(child)?.length ?? 0;
@@ -237,6 +265,7 @@ export async function resolveExternalPackages(solution, options = {}) {
               }
             }
           } else {
+            skipped.delete(name);
             unresolved.set(name, { package: name, status: "conflicting_ranges", constraints: required });
           }
         } catch (error) {
@@ -275,6 +304,7 @@ export async function resolveExternalPackages(solution, options = {}) {
             constraints: required
           });
         } else if (rangeCandidates.length > 0) {
+          skipped.delete(name);
           unresolved.set(name, {
             package: name,
             status: "platform_incompatible",
@@ -283,6 +313,7 @@ export async function resolveExternalPackages(solution, options = {}) {
             constraints: required
           });
         } else {
+          skipped.delete(name);
           unresolved.set(name, {
             package: name,
             status: "no_matching_verified_version",
@@ -321,12 +352,14 @@ export async function resolveExternalPackages(solution, options = {}) {
               package: child,
               status: "selected_internal_version_conflict",
               selected_version: internal.get(child),
+              from: { package: name, version },
               constraints: [{ range, from: { package: name, version } }]
             };
             if (kind === "optional") {
               skipped.set(child, { ...conflict, status: "optional_internal_version_conflict" });
             } else {
               unresolved.set(child, conflict);
+              skipped.delete(child);
             }
           }
           continue;
@@ -334,6 +367,9 @@ export async function resolveExternalPackages(solution, options = {}) {
         const before = constraints.get(child)?.length ?? 0;
         addConstraint(constraints, child, range, { package: name, version }, kind);
         const after = constraints.get(child)?.length ?? 0;
+        if (after > before && selected.has(child)) {
+          selected.get(child).resolved_from = constraints.get(child);
+        }
         if (after > before && !selected.has(child)) {
           pending.add(child);
         } else if (after > before && selected.has(child) &&
