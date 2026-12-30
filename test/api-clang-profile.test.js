@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { fingerprintCompilationDatabase } from "../src/api-analysis/clang-profile.js";
+import { fingerprintCompilationDatabase, parseCompilationCommand } from "../src/api-analysis/clang-profile.js";
 
 function database(root, standard = "c++20") {
   const consumer = join(root, "consumer");
@@ -57,6 +57,7 @@ test("fingerprints command-form compilation database entries with quoted paths",
   entry.command = args.map((arg) =>
     arg.includes(" ") ? JSON.stringify(arg) : arg
   ).join(" ");
+  assert.deepEqual(parseCompilationCommand(entry.command), args);
   assert.equal(fingerprint(value), fingerprint(database(root)));
 });
 
