@@ -285,7 +285,7 @@ npm run analyze-clang -- \
   --output data/api-analysis/clang-latest.json
 ```
 
-The plan uses paths relative to each selected consumer artifact. Each configured compilation database entry must resolve its working directory and source file inside that artifact. The frontend prefers the `arguments` array from `compile_commands.json`; it accepts the `command` string as a fallback. It retains the compiler arguments, target, language standard, include paths, macros, forced includes, and other semantic flags while removing output/dependency-generation switches and adding `-fsyntax-only`. The compiler executable recorded in the compilation database is used unless `--clang` or a per-database `compiler` override is supplied.
+The plan uses paths relative to each selected consumer artifact. Each configured compilation database, working directory, and source file must resolve inside that artifact after symlink resolution; lexical path checks alone are not sufficient. The frontend prefers the `arguments` array from `compile_commands.json`; it accepts the `command` string as a fallback. It retains the compiler arguments, target, language standard, include paths, macros, forced includes, and other semantic flags while removing output/dependency-generation switches and adding `-fsyntax-only`. The compiler executable recorded in the compilation database is used unless `--clang` or a per-database `compiler` override is supplied.
 
 Example plan:
 
