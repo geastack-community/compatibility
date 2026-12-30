@@ -118,6 +118,8 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
     reference.target_package = target?.owner_package ?? null;
     reference.target_name = target?.name ?? reference.name;
     reference.target_type = target?.type ?? reference.declaration_type;
+    reference.declaration_kind = target?.kind ?? reference.declaration_kind;
+    reference.target_symbol_key ??= target?.symbol_key ?? null;
   }
 
   const declarationKey = (item) =>
