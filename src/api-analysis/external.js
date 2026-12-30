@@ -189,6 +189,7 @@ export async function resolveExternalPackages(solution, options = {}) {
     const required = constraints.get(name) ?? [];
     const existing = selected.get(name);
     if (existing) {
+      existing.resolved_from = required;
       if (!required.every((item) => satisfiesRange(existing.version, item.range) === true)) {
         // A package may be selected before every parent has been visited.
         // Re-select it once newly discovered constraints arrive instead of
