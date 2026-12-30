@@ -91,7 +91,7 @@ function ownerOf(file, packageRoots) {
   return packageRoots.find((item) => item.paths.some((root) => within(root, file)))?.package ?? null;
 }
 
-function runCompiler(executable, args, cwd, timeoutMs) {
+function runCompiler(executable, args, cwd, timeoutMs, maxStdoutBytes = Number.POSITIVE_INFINITY) {
   return new Promise((resolveResult) => {
     const child = spawn(executable, args, {
       cwd,
@@ -100,14 +100,14 @@ function runCompiler(executable, args, cwd, timeoutMs) {
     });
     let stdout = "";
     let stderr = "";
-    let timedOut = false;
+    let timedOut = false;\n    let outputLimitExceeded = false;\n    let stdoutBytes = 0;
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill();
     }, timeoutMs);
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stdout.on("data", (chunk) => {\n      if (outputLimitExceeded) return;\n      const value = Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);\n      stdoutBytes += Buffer.byteLength(value);\n      if (stdoutBytes > maxStdoutBytes) {\n        outputLimitExceeded = true;\n        child.kill();\n        return;\n      }\n      stdout += value;\n    });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
     child.on("error", (error) => {
       clearTimeout(timer);
@@ -115,7 +115,7 @@ function runCompiler(executable, args, cwd, timeoutMs) {
     });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
-      resolveResult({ code, signal, stdout, stderr, error: null, timedOut });
+      resolveResult({ code, signal, stdout, stderr, error: null, timedOut, outputLimitExceeded });
     });
   });
 }
@@ -148,7 +148,7 @@ export async function analyzeClangProjects({
   if (!artifacts || artifacts.status !== "artifacts_acquired" || !Array.isArray(artifacts.packages)) {
     throw new TypeError("Clang analysis requires verified acquired artifacts");
   }
-  if (!plan || plan.schema_version !== 1 || !Array.isArray(plan.consumers)) {
+  if (!Number.isSafeInteger(astMaxBytes) || astMaxBytes < 1024 * 1024) {\n    throw new RangeError("astMaxBytes must be a safe integer of at least 1 MiB");\n  }\n  if (!plan || plan.schema_version !== 1 || !Array.isArray(plan.consumers)) {
     throw new TypeError("Clang analysis plan must have schema_version 1 and a consumers array");
   }
 
