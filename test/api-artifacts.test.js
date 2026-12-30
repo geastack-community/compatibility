@@ -421,7 +421,20 @@ test("keeps libc-specific optional dependencies eligible when host libc is unkno
   assert.deepEqual(result.platform, { os: "linux", cpu: "x64", libc: null });
   assert.deepEqual(result.packages.map((item) => item.package), ["glibc-binding", "portable-package"]);
   assert.deepEqual(result.skipped, []);
+
+  const knownMusl = await resolveExternalPackages(solution, {
+    platform: "linux",
+    arch: "x64",
+    libc: "musl",
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.deepEqual(knownMusl.packages.map((item) => item.package), ["portable-package"]);
+  assert.equal(knownMusl.skipped[0].status, "optional_platform_incompatible");
 });
+
 
 
 test("reselects an external package when a later parent adds a compatible exact constraint", async () => {
