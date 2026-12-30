@@ -114,10 +114,10 @@ test("downloads, verifies, extracts, and links an exact npm package artifact", a
     assert.equal(result.status, "artifacts_acquired");
     assert.equal(result.solution_sha256, createHash("sha256").update(JSON.stringify(solution)).digest("hex"));
     assert.equal(result.packages[0].verified_integrity.algorithm, "sha512");
-    assert.equal(JSON.parse(await readFile(join(outputRoot, "@scope", "pkg", "package.json"), "utf8")).version, "1.0.0");
+    assert.equal(JSON.parse(await readFile(join(result.output_root, "@scope", "pkg", "package.json"), "utf8")).version, "1.0.0");
     assert.equal(
-      await realpath(join(outputRoot, "node_modules", "@scope", "pkg")),
-      await realpath(join(outputRoot, "@scope", "pkg"))
+      await realpath(join(result.output_root, "node_modules", "@scope", "pkg")),
+      await realpath(join(result.output_root, "@scope", "pkg"))
     );
   } finally {
     await rm(root, { recursive: true, force: true });
