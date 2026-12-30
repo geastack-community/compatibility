@@ -13,7 +13,7 @@ async function fixture() {
   await writeFile(join(consumer, "build", "compile_commands.json"), JSON.stringify([{
     directory: consumer,
     file: "sample.cpp",
-    arguments: ["clang++", "-std=c++20", "-DGEA_FEATURE=1", "-Iinclude", "-c", "sample.cpp", "-o", "sample.o"]
+    arguments: ["clang++", "-std=c++20", "-DGEA_FEATURE=1", "-openmp", "-Iinclude", "-c", "sample.cpp", "-o", "sample.o"]
   }]));
   return {
     root,
