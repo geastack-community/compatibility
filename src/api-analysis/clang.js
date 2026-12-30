@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
+import { extractClangAst } from "./clang-ast.js";
 
 function within(root, file) {
   const value = relative(resolve(root), resolve(file));
@@ -169,6 +170,8 @@ export async function analyzeClangProjects({
   let incomplete = false;
   let executed = 0;
   let failed = false;
+  const astTranslationUnits = [];
+  let astIncomplete = false;
 
   for (const consumer of [...plan.consumers].sort((a, b) =>
     sortText(a?.package ?? "", b?.package ?? "")
@@ -308,6 +311,47 @@ export async function analyzeClangProjects({
           status,
           message: result.error ?? (result.timedOut ? `Compiler exceeded timeout of ${timeoutMs}ms` : null)
         });
+        if (databaseSpec.extract_ast === true && status === "passed") {
+          const astRun = await runCommand(
+            compiler,
+            [...syntaxOnlyArguments(args), "-Xclang", "-ast-dump=json"],
+            cwd,
+            timeoutMs
+          );
+          let extracted = null;
+          let astError = astRun.error ?? (astRun.timedOut
+            ? `AST dump exceeded timeout of ${timeoutMs}ms`
+            : astRun.code !== 0 ? `AST dump compiler exited with code ${astRun.code}` : null);
+          if (!astError) {
+            try {
+              const tree = JSON.parse(astRun.stdout);
+              extracted = extractClangAst(tree, {
+                source,
+                cwd,
+                consumerPackage: consumer.package,
+                packageRoots
+              });
+            } catch (error) {
+              astError = `Could not parse Clang JSON AST: ${error.message}`;
+            }
+          }
+          if (astError) {
+            astIncomplete = true;
+            astTranslationUnits.push({
+              consumer_package: consumer.package,
+              source: relative(root, source).split(sep).join("/"),
+              status: "not_run",
+              reason: astError
+            });
+          } else {
+            astTranslationUnits.push({
+              consumer_package: consumer.package,
+              source: relative(root, source).split(sep).join("/"),
+              status: "extracted",
+              ...extracted
+            });
+          }
+        }
       }
       configurations.push({
         consumer_package: consumer.package,
