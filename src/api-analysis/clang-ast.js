@@ -81,7 +81,7 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
         ? { id: node.referencedMemberDecl, kind: "MemberDecl", name: null }
         : null);
     if (referenced && typeof referenced === "object") {
-      const location = sourceLocation(node, source, cwd);
+      const location = sourceLocation(node, source, cwd, locationContext);
       references.push({
         kind: node.kind ?? "UnknownReference",
         name: referenced.name ?? null,
