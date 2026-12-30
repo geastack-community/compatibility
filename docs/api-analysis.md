@@ -53,7 +53,7 @@ For each selected package, acquire the published npm tarball for the exact versi
 - extraction path and package export metadata;
 - analyzer/tool versions and configuration hashes.
 
-The collector's Git tag and commit evidence remains useful source provenance, but a tag is not a substitute for the published artifact. If the tarball cannot be acquired or verified, report that limitation and do not label the artifact-based API check as passed.
+The collector's Git tag and commit evidence remains useful source provenance, but a tag is not a substitute for the published artifact. Each acquisition generation is immutable after publication; old generations are retained until an operator can safely prune them after checking all manifests and active consumers. If the tarball cannot be acquired or verified, report that limitation and do not label the artifact-based API check as passed.
 
 Consumer analysis also needs the consumer's source translation units. Prefer the exact source package contents associated with the selected artifact when they are shipped. If build inputs are not shipped, use a separately acquired source checkout only when its relation to the selected package artifact is explicitly recorded. An unmatched or ambiguous tag must not be silently treated as the selected package source.
 
@@ -178,7 +178,7 @@ Install the TypeScript development dependency:
 npm install
 ~~~
 
-Acquire exact packages selected by the solver. Use a fresh output directory for each run. The command verifies the npm dist.integrity value and does not execute package lifecycle scripts:
+Acquire exact packages selected by the solver. Each run is written to a fresh immutable generation under the requested output directory; the artifact manifest points to the completed generation and previous generations remain available to existing readers. The command verifies the npm dist.integrity value and does not execute package lifecycle scripts:
 
 ~~~sh
 npm run acquire-artifacts -- \
