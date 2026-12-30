@@ -48,8 +48,8 @@ test("keeps compilation semantics in the stable profile fingerprint", () => {
   assert.notEqual(fingerprint(cxx20), fingerprint(cxx17));
 });
 
-test("fingerprints command-form compilation database entries", () => {
-  const root = "/tmp/acquisition-command";
+test("fingerprints command-form compilation database entries with quoted paths", () => {
+  const root = "/tmp/acquisition command";
   const value = database(root);
   const entry = value.entries[0];
   const args = entry.arguments;
