@@ -17,7 +17,7 @@ function signatureKey(signature) {
  * Build the API actually required by analyzed consumers.
  * This is not a declaration of the provider's complete public API.
  */
-export function buildClangConsumerApiSurface(referenceGraph) {
+export function buildClangConsumerApiSurface(referenceGraph, { profile = null } = {}) {
   if (!referenceGraph || !Array.isArray(referenceGraph.edges)) {
     throw new TypeError("A Clang reference graph is required");
   }
@@ -81,6 +81,7 @@ export function buildClangConsumerApiSurface(referenceGraph) {
   return {
     schema_version: 1,
     kind: "consumer_required_api",
+    profile,
     entries,
     unresolved,
     uncomparable,
@@ -105,6 +106,8 @@ export function compareClangConsumerApiSurfaces(previous, current) {
     }
   }
 
+  if (!previous.profile || !current.profile) throw new TypeError("Both API surfaces must include a comparison profile");
+  if (JSON.stringify(previous.profile) !== JSON.stringify(current.profile)) return { schema_version: 1, status: "incomparable", reason: "Consumer and target profiles do not match", findings: [], summary: { removed: 0, signature_changed: 0, added: 0 } };
   const keyOf = (item) => item.provider_package + "|" + item.symbol_key;
   const before = new Map(previous.entries.map((item) => [keyOf(item), item]));
   const after = new Map(current.entries.map((item) => [keyOf(item), item]));
@@ -157,7 +160,8 @@ export function compareClangConsumerApiSurfaces(previous, current) {
   );
   return {
     schema_version: 1,
-    status: findings.some((item) => item.severity === "error") ? "failed" : "compatible",
+    status: findings.some((item) => item.severity === "error") ? "failed" : [previous, current].every((surface) => Array.isArray(surface.unresolved) && surface.unresolved.length === 0 && Array.isArray(surface.uncomparable) && surface.uncomparable.length === 0) ? "compatible" : "inconclusive",
+    reason: [previous, current].every((surface) => Array.isArray(surface.unresolved) && surface.unresolved.length === 0 && Array.isArray(surface.uncomparable) && surface.uncomparable.length === 0) ? null : "Unresolved or uncomparable references prevent a complete comparison",
     findings,
     summary: {
       removed: findings.filter((item) => item.code === "CLANG_REQUIRED_API_REMOVED").length,
