@@ -1,4 +1,4 @@
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
 const DECLARATION_KINDS = new Set([
   "FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl",
@@ -30,9 +30,8 @@ function sourceLocation(node, fallback, cwd) {
 function ownerOf(file, packageRoots) {
   return packageRoots.find((item) => item.paths.some((root) => {
     const path = resolve(file);
-    const base = resolve(root);
-    return path === base || path.startsWith(base.endsWith("/") ? base : `${base}/`) ||
-      path.startsWith(base.endsWith("\\\\") ? base : `${base}\\\\`);
+    const value = relative(resolve(root), path);
+    return value === "" || (value !== ".." && !value.startsWith(`..${sep}`) && !isAbsolute(value));
   }))?.package ?? null;
 }
 
@@ -79,7 +78,7 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
         ? { id: node.referencedMemberDecl, kind: "MemberDecl", name: null }
         : null);
     if (referenced && typeof referenced === "object") {
-      const location = sourceLocation(node, source);
+      const location = sourceLocation(node, source, cwd);
       references.push({
         kind: node.kind ?? "UnknownReference",
         name: referenced.name ?? null,
