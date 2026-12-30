@@ -52,8 +52,9 @@ test("fingerprints command-form compilation database entries", () => {
   const root = "/tmp/acquisition-command";
   const value = database(root);
   const entry = value.entries[0];
+  const args = entry.arguments;
   delete entry.arguments;
-  entry.command = entry.arguments.map((arg) =>
+  entry.command = args.map((arg) =>
     arg.includes(" ") ? JSON.stringify(arg) : arg
   ).join(" ");
   assert.equal(fingerprint(value), fingerprint(database(root)));
