@@ -1,0 +1,120 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { analyzeClangProjects } from "../src/api-analysis/clang.js";
+
+async function fixture() {
+  const root = await mkdtemp(join(tmpdir(), "compat-clang-"));
+  const consumer = join(root, "consumer");
+  await mkdir(join(consumer, "build"), { recursive: true });
+  await writeFile(join(consumer, "sample.cpp"), "int main() { return 0; }\n");
+  await writeFile(join(consumer, "build", "compile_commands.json"), JSON.stringify([{
+    directory: consumer,
+    file: "sample.cpp",
+    arguments: ["clang++", "-std=c++20", "-DGEA_FEATURE=1", "-Iinclude", "-c", "sample.cpp", "-o", "sample.o"]
+  }]));
+  return {
+    root,
+    solution: {
+      status: "constraints_satisfied",
+      selected: [{ package: "@scope/consumer", version: "1.0.0" }]
+    },
+    artifacts: {
+      status: "artifacts_acquired",
+      packages: [{ package: "@scope/consumer", version: "1.0.0", path: consumer }]
+    },
+    plan: {
+      schema_version: 1,
+      consumers: [{
+        package: "@scope/consumer",
+        compilation_databases: [{
+          path: "build/compile_commands.json",
+          directory: "."
+        }]
+      }]
+    }
+  };
+}
+
+test("runs every configured translation unit with its compilation flags", async () => {
+  const input = await fixture();
+  const calls = [];
+  try {
+    const result = await analyzeClangProjects({
+      ...input,
+      runCommand: async (executable, args, cwd) => {
+        calls.push({ executable, args, cwd });
+        return { code: 0, stdout: "", stderr: "", error: null, timedOut: false };
+      }
+    });
+    assert.equal(result.status, "static_api_passed");
+    assert.equal(result.summary.executed, 1);
+    assert.equal(result.translation_units[0].status, "passed");
+    assert.equal(calls[0].executable, "clang++");
+    assert.ok(calls[0].args.includes("-std=c++20"));
+    assert.ok(calls[0].args.includes("-DGEA_FEATURE=1"));
+    assert.ok(calls[0].args.includes("-Iinclude"));
+    assert.ok(calls[0].args.includes("-fsyntax-only"));
+    assert.ok(!calls[0].args.includes("-c"));
+    assert.ok(!calls[0].args.includes("sample.o"));
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
+
+test("reports compiler failures as failed API analysis", async () => {
+  const input = await fixture();
+  try {
+    const result = await analyzeClangProjects({
+      ...input,
+      runCommand: async () => ({
+        code: 1,
+        stdout: "",
+        stderr: "sample.cpp:1:5: error: unknown type name 'Missing'\n",
+        error: null,
+        timedOut: false
+      })
+    });
+    assert.equal(result.status, "failed");
+    assert.equal(result.diagnostics[0].code, "CLANG_COMPILE_ERROR");
+    assert.equal(result.diagnostics[0].severity, "error");
+    assert.equal(result.diagnostics[0].consumer_package, "@scope/consumer");
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
+
+test("does not execute source files outside the selected consumer artifact", async () => {
+  const input = await fixture();
+  input.plan.consumers[0].compilation_databases[0].directory = "../..";
+  let invoked = false;
+  try {
+    await assert.rejects(
+      analyzeClangProjects({
+        ...input,
+        runCommand: async () => {
+          invoked = true;
+          return { code: 0, stdout: "", stderr: "", error: null, timedOut: false };
+        }
+      }),
+      /must remain inside the consumer artifact/
+    );
+    assert.equal(invoked, false);
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
+
+test("reports missing compilation databases as not_run rather than a pass", async () => {
+  const input = await fixture();
+  input.plan.consumers[0].compilation_databases[0].path = "missing/compile_commands.json";
+  try {
+    const result = await analyzeClangProjects(input);
+    assert.equal(result.status, "partial");
+    assert.equal(result.translation_units[0].status, "not_run");
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
