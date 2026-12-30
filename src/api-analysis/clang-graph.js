@@ -111,6 +111,7 @@ export function buildClangReferenceGraph(astTranslationUnits = []) {
       column: reference.column,
       reference_kind: reference.kind,
       target_name: targetName,
+      target_kind: reference.declaration_kind ?? null,
       target_type: targetType,
       target_symbol_key: reference.target_symbol_key ?? null,
       provider_package: targetPackage,
