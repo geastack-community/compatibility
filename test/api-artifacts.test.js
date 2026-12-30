@@ -367,7 +367,7 @@ test("honors negated npm os and cpu selectors for optional dependencies", async 
 });
 
 
-test("does not select libc-specific optional dependencies when host libc is unknown", async () => {
+test("keeps libc-specific optional dependencies eligible when host libc is unknown", async () => {
   const packuments = {
     "portable-package": {
       versions: {
@@ -411,10 +411,8 @@ test("does not select libc-specific optional dependencies when host libc is unkn
   });
 
   assert.deepEqual(result.platform, { os: "linux", cpu: "x64", libc: null });
-  assert.deepEqual(result.packages.map((item) => item.package), ["portable-package"]);
-  assert.deepEqual(result.skipped.map((item) => [item.package, item.status]), [
-    ["glibc-binding", "optional_platform_incompatible"]
-  ]);
+  assert.deepEqual(result.packages.map((item) => item.package), ["glibc-binding", "portable-package"]);
+  assert.deepEqual(result.skipped, []);
 });
 
 
