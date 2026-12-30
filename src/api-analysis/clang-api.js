@@ -51,13 +51,24 @@ export function buildClangConsumerApiSurface(referenceGraph, { profile = null } 
     }
 
     const key = edge.provider_package + "|" + edge.target_symbol_key;
+    const observedSignature = signatureOf(edge);
     const requirement = requirements.get(key) ?? {
       provider_package: edge.provider_package,
       symbol_key: edge.target_symbol_key,
       name: edge.target_name ?? null,
-      signature: signatureOf(edge),
+      signature: observedSignature,
       consumers: []
     };
+    if (signatureKey(requirement.signature) !== signatureKey(observedSignature)) {
+      uncomparable.push({
+        consumer_package: edge.consumer_package,
+        provider_package: edge.provider_package,
+        source: edge.source,
+        line: edge.line,
+        target_name: edge.target_name,
+        reason: "Conflicting signatures were observed for the same provider symbol"
+      });
+    }
     requirement.consumers.push({
       package: edge.consumer_package,
       source: edge.source,
