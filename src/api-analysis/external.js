@@ -276,6 +276,9 @@ export async function resolveExternalPackages(solution, options = {}) {
             constraints: required
           });
         }
+      } else {
+        unresolved.delete(name);
+        skipped.delete(name);
       }
       continue;
     }
@@ -343,6 +346,8 @@ export async function resolveExternalPackages(solution, options = {}) {
         resolved_from: required
       };
       selected.set(name, record);
+      unresolved.delete(name);
+      skipped.delete(name);
 
       for (const [child, dependency] of childDependencies(record)) {
         const { range, kind } = dependency;
