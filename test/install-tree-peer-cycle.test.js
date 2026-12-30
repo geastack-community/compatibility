@@ -83,3 +83,44 @@ test("resolves mutually dependent peer providers through the shared parent scope
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("reports an alternating-version dependency cycle instead of expanding forever", async () => {
+  const make = (name, version, dependencies = {}) => ({
+    dependencies,
+    dist: {
+      tarball: "https://registry.npmjs.org/" + name + "/-/" + name + "-" + version + ".tgz",
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    alpha: { versions: {
+      "1.0.0": make("alpha", "1.0.0", { beta: "1.0.0" }),
+      "2.0.0": make("alpha", "2.0.0", { beta: "2.0.0" })
+    } },
+    beta: { versions: {
+      "1.0.0": make("beta", "1.0.0", { alpha: "2.0.0" }),
+      "2.0.0": make("beta", "2.0.0", { alpha: "1.0.0" })
+    } }
+  };
+  const result = await resolveExternalInstallTree({
+    selected: [{ package: "root", version: "1.0.0" }],
+    external_dependencies: [{
+      from: { package: "root", version: "1.0.0" },
+      dependency: { name: "alpha", range: "1.0.0", kind: "runtime" }
+    }]
+  }, {
+    platform: "linux",
+    arch: "x64",
+    libc: "glibc",
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+
+  assert.equal(result.status, "partial");
+  assert.equal(result.instances.length, 4);
+  assert.equal(result.unresolved.length, 1);
+  assert.equal(result.unresolved[0].status, "repeating_dependency_cycle");
+  assert.equal(result.unresolved[0].package, "alpha");
+});
