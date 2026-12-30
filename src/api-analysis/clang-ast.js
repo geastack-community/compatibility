@@ -16,11 +16,11 @@ function locationFile(location) {
   return null;
 }
 
-function sourceLocation(node, fallback) {
+function sourceLocation(node, fallback, cwd) {
   const loc = node.loc ?? node.range?.begin ?? null;
   const file = locationFile(loc);
   return {
-    file: file ? (isAbsolute(file) ? file : resolve(fallback, file)) : fallback,
+    file: file ? (isAbsolute(file) ? file : resolve(cwd, file)) : fallback,
     line: loc?.line ?? null,
     column: loc?.col ?? null,
     offset: loc?.offset ?? null
@@ -40,7 +40,7 @@ function ownerOf(file, packageRoots) {
  * Extract a deterministic, intentionally conservative inventory from Clang's
  * -ast-dump=json output. This is a reference index, not an ABI/API verdict.
  */
-export function extractClangAst(ast, { source, consumerPackage, packageRoots = [] } = {}) {
+export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packageRoots = [] } = {}) {
   if (!ast || typeof ast !== "object" || typeof ast.kind !== "string") {
     throw new TypeError("Expected a Clang JSON AST root node");
   }
@@ -56,7 +56,7 @@ export function extractClangAst(ast, { source, consumerPackage, packageRoots = [
     if (!node || typeof node !== "object") return;
     if (typeof node.kind === "string" && DECLARATION_KINDS.has(node.kind) &&
       typeof node.name === "string" && node.name.length > 0 && !node.isImplicit) {
-      const location = sourceLocation(node, source);
+      const location = sourceLocation(node, source, cwd);
       const record = {
         id: typeof node.id === "string" ? node.id : null,
         kind: node.kind,
@@ -118,8 +118,8 @@ export function extractClangAst(ast, { source, consumerPackage, packageRoots = [
     [item.file, item.line ?? 0, item.column ?? 0, item.kind, item.name, item.type ?? ""].join("\\0");
   const referenceKey = (item) =>
     [item.file, item.line ?? 0, item.column ?? 0, item.kind, item.target_name ?? ""].join("\\0");
-  declarations.sort((a, b) => declarationKey(a).localeCompare(declarationKey(b)));
-  references.sort((a, b) => referenceKey(a).localeCompare(referenceKey(b)));
+  declarations.sort((a, b) => declarationKey(a) < declarationKey(b) ? -1 : declarationKey(a) > declarationKey(b) ? 1 : 0);
+  references.sort((a, b) => referenceKey(a) < referenceKey(b) ? -1 : referenceKey(a) > referenceKey(b) ? 1 : 0);
 
   return {
     declarations,
