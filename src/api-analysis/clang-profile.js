@@ -77,12 +77,16 @@ function normalizeArgs(entry, cwd, packageRoots) {
   const pairedPathFlags = new Set([
     "-I", "-isystem", "-iquote", "-idirafter", "-include", "-imacros",
     "-isysroot", "--sysroot", "-resource-dir", "-ivfsoverlay",
-    "-fmodule-map-file"
+    "-fmodule-map-file", "-F", "-iframework", "-iframeworkwithsysroot",
+    "-working-directory", "-gcc-toolchain"
   ]);
   const joinedPathFlags = [
     "-fmodule-map-file=", "-resource-dir=", "--sysroot=",
-    "-ivfsoverlay", "-isystem", "-iquote", "-idirafter", "-include",
-    "-imacros", "-isysroot", "-I"
+    "-fmodules-cache-path=", "-fprofile-use=", "-fprofile-instr-use=",
+    "-fcoverage-compilation-dir=", "--gcc-toolchain=",
+    "-ivfsoverlay", "-iframeworkwithsysroot", "-iframework", "-isystem",
+    "-iquote", "-idirafter", "-include", "-imacros", "-isysroot", "-working-directory",
+    "-gcc-toolchain", "-F", "-I"
   ];
   const output = [];
   for (let index = 0; index < args.length; index += 1) {
