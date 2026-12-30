@@ -64,6 +64,37 @@ test("runs every configured translation unit with its compilation flags", async 
   }
 });
 
+test("parses command-form compilation entries with quoted arguments", async () => {
+  const input = await fixture();
+  const includePath = join(input.artifacts.packages[0].path, "include path");
+  await mkdir(includePath);
+  const databasePath = join(input.artifacts.packages[0].path, "build", "compile_commands.json");
+  await writeFile(databasePath, JSON.stringify([{
+    directory: input.artifacts.packages[0].path,
+    file: "sample.cpp",
+    command: `clang++ -std=c++20 -I "${includePath}" -c "sample.cpp" -o "sample output.o"`
+  }]));
+  const calls = [];
+  try {
+    const result = await analyzeClangProjects({
+      ...input,
+      runCommand: async (executable, args) => {
+        calls.push({ executable, args });
+        return { code: 0, stdout: "", stderr: "", error: null, timedOut: false };
+      }
+    });
+    assert.equal(result.status, "static_api_passed");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].executable, "clang++");
+    assert.ok(calls[0].args.includes("-I"));
+    assert.ok(calls[0].args.includes(includePath));
+    assert.ok(calls[0].args.includes("sample.cpp"));
+    assert.ok(!calls[0].args.some((arg) => arg.includes("sample output.o")));
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
+
 test("reports compiler failures as failed API analysis", async () => {
   const input = await fixture();
   try {
