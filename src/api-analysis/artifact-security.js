@@ -39,7 +39,8 @@ export function verifyTarballIntegrity(bytes, integrity) {
 /**
  * npm tarballs normally use a "package/" archive root, but packages published
  * from monorepos (notably DefinitelyTyped packages) can retain another single
- * top-level directory. Accept exactly one safe root directory and reject
+ * top-level directory. A bare root name is accepted only when the verbose tar
+ * listing confirms that it is a directory. Accept exactly one safe root and reject
  * absolute paths, traversal, and entries escaping that root.
  */
 export function validateArchiveEntries(listing, verboseListing = "") {
