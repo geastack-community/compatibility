@@ -10,7 +10,9 @@ function surface(entries) {
     schema_version: 1,
     kind: "consumer_required_api",
     entries,
+    profile: { consumers: [{ package: "@scope/consumer", version: "1.0.0" }], compilation_databases: [] },
     unresolved: [],
+    uncomparable: [],
     summary: {}
   };
 }
@@ -121,4 +123,21 @@ test("rejects inventories that are not consumer-required API surfaces", () => {
     () => compareClangConsumerApiSurfaces({}, {}),
     /consumer_required_api/
   );
+});
+
+test("refuses comparisons across different consumer profiles", () => {
+  const previous = surface([]);
+  const current = surface([]);
+  current.profile.consumers[0].version = "2.0.0";
+  const result = compareClangConsumerApiSurfaces(previous, current);
+  assert.equal(result.status, "incomparable");
+});
+
+test("marks comparisons inconclusive when references are unresolved or uncomparable", () => {
+  const previous = surface([]);
+  const current = surface([]);
+  current.unresolved.push({ target_name: "external_symbol" });
+  const result = compareClangConsumerApiSurfaces(previous, current);
+  assert.equal(result.status, "inconclusive");
+  assert.match(result.reason, /Unresolved or uncomparable/);
 });
