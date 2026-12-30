@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { extractClangAst } from "./clang-ast.js";
 import { buildClangReferenceGraph } from "./clang-graph.js";
 import { buildClangConsumerApiSurface } from "./clang-api.js";
-import { fingerprintCompilationDatabase } from "./clang-profile.js";
+import { fingerprintCompilationDatabase, parseCompilationCommand } from "./clang-profile.js";
 
 function within(root, file) {
   const value = relative(resolve(root), resolve(file));
@@ -30,26 +30,12 @@ function sortText(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function parseCommand(command) {
-  // compile_commands.json normally provides argv. This fallback handles the
-  // quoting conventions emitted by CMake/Ninja on POSIX and Windows.
-  const tokens = [];
-  const pattern = /"(?:\\\\.|[^"])*"|'(?:\\\\.|[^'])*'|[^\\s]+/g;
-  for (const match of command.matchAll(pattern)) {
-    const token = match[0];
-    tokens.push(token[0] === '"' || token[0] === "'"
-      ? token.slice(1, -1).replace(/\\\\(["'\\\\])/g, "$1")
-      : token);
-  }
-  return tokens;
-}
-
 function normalizeArguments(entry) {
   if (Array.isArray(entry.arguments) && entry.arguments.length) {
     return [...entry.arguments];
   }
   if (typeof entry.command === "string" && entry.command.trim()) {
-    return parseCommand(entry.command);
+    return parseCompilationCommand(entry.command);
   }
   throw new TypeError("Compilation database entry requires arguments or command");
 }
