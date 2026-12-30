@@ -42,6 +42,14 @@ test("accepts standard and monorepo npm archive roots while rejecting unsafe pat
   assert.equal(validateArchiveEntries("package/\npackage/package.json\npackage/index.js\n"), 3);
   assert.equal(validateArchiveEntries("node v22.20/\nnode v22.20/index.d.ts\n"), 2);
   assert.equal(validateArchiveEntries("react/\nreact/index.d.ts\n"), 2);
+  assert.equal(validateArchiveEntries(
+    "package\npackage/package.json\n",
+    "drwxr-xr-x root/root 0 2026-12-30 package\n-rw-r--r-- root/root 10 2026-12-30 package/package.json\n"
+  ), 2);
+  assert.throws(() => validateArchiveEntries(
+    "package\npackage/package.json\n",
+    "-rw-r--r-- root/root 10 2026-12-30 package\n-rw-r--r-- root/root 10 2026-12-30 package/package.json\n"
+  ), /Unsafe archive root entry/);
   assert.throws(() => validateArchiveEntries("package/../../outside"), /Unsafe path/);
   assert.throws(() => validateArchiveEntries("/etc/passwd"), /Unsafe absolute path/);
   assert.throws(() => validateArchiveEntries("package/package.json\nother/index.d.ts"), /Multiple top-level roots/);
