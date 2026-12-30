@@ -520,7 +520,8 @@ test("matches npm warning-mode lookup with an incompatible ancestor peer provide
     }, null, 2));
     await writeFile(join(directory, "index.js"), main);
     const result = await run(["pack", "--json", "--pack-destination", tarballsDir], directory);
-    const packed = JSON.parse(result.stdout)[0];
+    const packedResult = JSON.parse(result.stdout);
+    const packed = Array.isArray(packedResult) ? packedResult[0] : Object.values(packedResult)[0];
     return join(tarballsDir, packed.filename);
   };
 
