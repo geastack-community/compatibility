@@ -3,6 +3,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
 import { extractClangAst } from "./clang-ast.js";
+import { buildClangReferenceGraph } from "./clang-graph.js";
 
 function within(root, file) {
   const value = relative(resolve(root), resolve(file));
@@ -415,6 +416,10 @@ export async function analyzeClangProjects({
   );
 
   if (astIncomplete) incomplete = true;
+  const astEnabled = plan.consumers.some((consumer) =>
+    consumer.compilation_databases?.some((database) => database.extract_ast === true)
+  );
+  const referenceGraph = astEnabled ? buildClangReferenceGraph(astTranslationUnits) : null;
   const status = failed ? "failed" : incomplete || executed === 0 ? "partial" : "static_api_passed";
   return {
     schema_version: 1,
@@ -426,9 +431,7 @@ export async function analyzeClangProjects({
     configurations,
     translation_units: translationUnits,
     diagnostics,
-    ast: plan.consumers.some((consumer) =>
-      consumer.compilation_databases?.some((database) => database.extract_ast === true)
-    ) ? {
+    ast: astEnabled ? {
       status: astIncomplete || astTranslationUnits.length !== astExpected ? "partial" : "extracted",
       translation_units: astTranslationUnits,
       summary: {
