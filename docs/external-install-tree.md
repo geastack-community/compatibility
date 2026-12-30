@@ -59,7 +59,7 @@ The initial implementation should prefer conservative nested placement over aggr
 - Select the newest eligible SemVer version when a new instance is required.
 - Derive `instance_id` from a canonical tuple containing install path, package name, and version.
 - Sort serialized instances and edges by install path, package name, and version.
-- Record the host OS, CPU, and libc used for optional dependency decisions.
+- Record the host OS, CPU, and libc used for optional dependency decisions. Unknown libc is retained as `null` and is not treated as a known incompatibility; callers that have verified the host libc can pass `libc: "glibc"` or `libc: "musl"`, and the CLI exposes the same choice through `--libc glibc|musl`.
 
 A lockfile-compatible exact placement strategy can be added later. The first goal is a deterministic, executable dependency tree, not byte-for-byte reproduction of npm's Arborist output.
 
