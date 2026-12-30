@@ -33,6 +33,7 @@ test("extracts declarations and resolves references to provider package ownershi
             id: "provider-function",
             kind: "FunctionDecl",
             name: "provider_api",
+            mangledName: "_Z12provider_apiv",
             type: { qualType: "int ()" }
           }
         }, {
@@ -67,6 +68,8 @@ test("extracts declarations and resolves references to provider package ownershi
     ["ProviderHandle", "provider_api"]
   );
   assert.ok(result.references.every((item) => item.target_package === "@scope/provider"));
+  assert.equal(result.references.find((item) => item.target_name === "provider_api").target_symbol_key,
+    "mangled:_Z12provider_apiv");
   assert.ok(result.references.every((item) => item.file === "/workspace/consumer/src/main.cpp"));
 });
 
