@@ -85,6 +85,12 @@ Use Clang semantic analysis with the real compilation context.
 - Use Clang AST/source locations for semantic references and diagnostics.
 - Treat conditional-compilation branches as distinct target/configuration contexts; do not assume one build covers all macros or platforms.
 
+#### GeaStack integration candidate and current blocker
+
+The first concrete native package pair is `@geastack/core` consuming `@geastack/host`'s C++ interfaces. In the public `geastack/core` repository, the host package ships implementation files under `packages/host/host/` and headers under `packages/host/include/`; its package manifest declares `@geastack/core` as a dependency. The repository's `packages/core/test/run-rtc-tests.sh` exercises these interfaces with C++20 and the host/core include directories, and defaults `CXX` to `clang++`.
+
+That test driver invokes the compiler directly rather than producing a `compile_commands.json`. It also lives in the source repository: `packages/core/test/` is not part of the published `@geastack/core` package file set. Therefore it must not be presented as an artifact-contained consumer or copied into an artifact without provenance. A real integration run needs an explicit source-checkout identity (repository, commit, package subdirectory and manifest version), a captured compilation database, filtering to consumer-owned translation units, and include-path remapping so provider headers resolve from the exact acquired npm artifact rather than an unrelated working-tree copy. Until that source-checkout provenance path exists, the starter Clang plan remains empty rather than claiming an artifact-backed result.
+
 A translation unit that compiles against the selected provider headers is evidence that the references in that translation unit are source-compatible under that exact context. It does not establish ABI or link compatibility. Missing compile commands, unsupported compiler flags, or unavailable target toolchains produce `not_run` or `partial`, not a pass.
 
 Tree-sitter may later provide fast syntax indexing or fallback inventory, and Universal Ctags may help symbol navigation. Neither is sufficient to declare semantic compatibility.
