@@ -13,7 +13,7 @@ async function fixture() {
   await writeFile(join(consumer, "build", "compile_commands.json"), JSON.stringify([{
     directory: consumer,
     file: "sample.cpp",
-    arguments: ["clang++", "-std=c++20", "-DGEA_FEATURE=1", "-openmp", "-Iinclude", "-c", "sample.cpp", "-o", "sample.o"]
+    arguments: ["clang++", "-std=c++20", "-DGEA_FEATURE=1", "-openmp", "-objc", "-opt-record-file=optimization.yaml", "-Iinclude", "-c", "sample.cpp", "-o", "sample.o"]
   }]));
   return {
     root,
@@ -57,6 +57,8 @@ test("runs every configured translation unit with its compilation flags", async 
     assert.ok(calls[0].args.includes("-DGEA_FEATURE=1"));
     assert.ok(calls[0].args.includes("-Iinclude"));
     assert.ok(calls[0].args.includes("-openmp"));
+    assert.ok(calls[0].args.includes("-objc"));
+    assert.ok(calls[0].args.includes("-opt-record-file=optimization.yaml"));
     assert.ok(calls[0].args.includes("-fsyntax-only"));
     assert.ok(!calls[0].args.includes("-c"));
     assert.ok(!calls[0].args.includes("sample.o"));
