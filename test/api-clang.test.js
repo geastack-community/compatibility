@@ -56,6 +56,7 @@ test("runs every configured translation unit with its compilation flags", async 
     assert.ok(calls[0].args.includes("-std=c++20"));
     assert.ok(calls[0].args.includes("-DGEA_FEATURE=1"));
     assert.ok(calls[0].args.includes("-Iinclude"));
+    assert.ok(calls[0].args.includes("-openmp"));
     assert.ok(calls[0].args.includes("-fsyntax-only"));
     assert.ok(!calls[0].args.includes("-c"));
     assert.ok(!calls[0].args.includes("sample.o"));
