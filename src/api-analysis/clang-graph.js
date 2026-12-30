@@ -96,13 +96,17 @@ export function buildClangReferenceGraph(astTranslationUnits = []) {
       const variants = new Set(candidates.map((item) =>
         JSON.stringify({ kind: item.kind, name: item.name, type: item.type ?? null })
       ));
-      if (owners.length === 1 && variants.size === 1) {
+      // A symbol candidate without package ownership prevents a unique
+      // provider attribution: it may belong to an untracked package or SDK.
+      if (candidates.length > 0 && candidates.every((item) => item.owner_package) &&
+        owners.length === 1 && variants.size === 1) {
         targetPackage = owners[0];
         const target = candidates.find((item) => item.owner_package === targetPackage);
         targetName = target?.name ?? targetName;
         targetType = target?.type ?? targetType;
         resolution = "cross_translation_unit";
-      } else if (owners.length > 1 || variants.size > 1) {
+      } else if (candidates.length > 0 &&
+        (owners.length > 1 || variants.size > 1 || candidates.some((item) => !item.owner_package))) {
         resolution = "ambiguous";
       }
     }
