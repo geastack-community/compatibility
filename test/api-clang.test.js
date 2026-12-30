@@ -162,3 +162,43 @@ test("allows an explicit Clang executable override", async () => {
     await rm(input.root, { recursive: true, force: true });
   }
 });
+
+
+test("extracts AST declarations and references when enabled in the analysis plan", async () => {
+  const input = await fixture();
+  input.plan.consumers[0].compilation_databases[0].extract_ast = true;
+  const calls = [];
+  const ast = {
+    kind: "TranslationUnitDecl",
+    inner: [{
+      id: "local-function",
+      kind: "FunctionDecl",
+      name: "main",
+      type: { qualType: "int ()" },
+      loc: { file: join(input.artifacts.packages[0].path, "sample.cpp"), line: 1, col: 1 }
+    }]
+  };
+  try {
+    const result = await analyzeClangProjects({
+      ...input,
+      runCommand: async (_executable, args) => {
+        calls.push(args);
+        return {
+          code: 0,
+          stdout: args.includes("-ast-dump=json") ? JSON.stringify(ast) : "",
+          stderr: "",
+          error: null,
+          timedOut: false
+        };
+      }
+    });
+    assert.equal(result.status, "static_api_passed");
+    assert.equal(calls.length, 2);
+    assert.ok(calls[1].includes("-ast-dump=json"));
+    assert.equal(result.ast.status, "extracted");
+    assert.equal(result.ast.summary.declarations, 1);
+    assert.equal(result.ast.translation_units[0].declarations[0].name, "main");
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
