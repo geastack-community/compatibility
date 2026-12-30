@@ -9,9 +9,14 @@ function within(root, file) {
 function packagePath(value, cwd, packageRoots) {
   if (typeof value !== "string" || !value) return value;
   const absolute = isAbsolute(value) ? resolve(value) : resolve(cwd, value);
-  const owner = packageRoots.find((item) => within(item.paths[0], absolute));
+  const owner = packageRoots
+    .map((item) => ({
+      package: item.package,
+      root: item.paths?.find((root) => within(root, absolute))
+    }))
+    .find((item) => item.root);
   if (!owner) return (isAbsolute(value) ? resolve(value) : absolute).replaceAll("\\", "/");
-  const suffix = relative(owner.paths[0], absolute).split(sep).join("/");
+  const suffix = relative(owner.root, absolute).split(sep).join("/");
   return suffix ? `@${owner.package}/${suffix}` : `@${owner.package}`;
 }
 
