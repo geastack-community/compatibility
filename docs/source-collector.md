@@ -42,7 +42,7 @@ GitHub Releases are associated with tags only when `release.tag_name` exactly eq
 - Node.js 20.19 or newer
 - Network access to GitHub's public REST API, raw.githubusercontent.com, and registry.npmjs.org
 
-No third-party npm dependencies are required. A GitHub token is optional for public repositories, but setting `GITHUB_TOKEN` is recommended to increase the available GitHub API rate limit.
+No third-party npm dependencies are required. A GitHub token is optional for public repositories, but setting `GITHUB_TOKEN` is recommended to increase the available GitHub API rate limit. The token is sent only to `api.github.com`; public tag and default-branch manifests are fetched anonymously from `raw.githubusercontent.com`. Library callers that intentionally need authenticated raw-manifest access may pass a separately scoped `rawManifestHeaders` object to `collectSources`.
 
 Historical tag manifests are fetched with a concurrency limit to avoid launching an unbounded number of requests.
 

@@ -36,7 +36,7 @@ Optional and development edges are preserved but excluded by default:
 
 Enabling either category makes its selected internal edges hard constraints for that solve. Optional peer dependencies are a separate case: they are enforced only when the peer package is independently selected or required elsewhere. If peer constraints are disabled with `--no-peer`, optional peers are recorded as excluded.
 
-External dependencies in enabled dependency kinds remain in `external_dependencies` with `not_analyzed`. External dependencies in disabled kinds are retained in `excluded_dependencies`, with `resolution_type: "external"` and reason `dependency_kind_not_enabled`. Thus `external_dependencies` counts only external edges in the active solver scope; no external package is claimed to be resolved.
+External dependencies in enabled dependency kinds remain in `external_dependencies` with `status: "not_analyzed"`, `analysis_scope: "source_dependency_graph"`, and `next_stage: "external_npm_resolution"`. This is an explicit handoff marker: the source-package solver does not select or validate third-party npm versions. The subsequent external npm resolver evaluates the declared ranges, selects compatible versions, acquires tarballs, and verifies integrity. Therefore this status is not an unresolved-package failure; inspect the artifact-acquisition report for `external_unresolved` and `external_skipped` to determine whether npm resolution succeeded. External dependencies in disabled kinds are retained in `excluded_dependencies`, with `resolution_type: "external"` and reason `dependency_kind_not_enabled`. Thus `external_dependencies` counts only external edges in the active solver scope; no external package is claimed to be resolved by the solver itself.
 
 ## Search behavior
 
@@ -79,7 +79,7 @@ In the 2026-11-28 snapshot, `@geastack/engine@0.1.34` declares `@geastack/core@^
 ## Limits
 
 - The SemVer evaluator supports the documented subset in [Dependency graph](dependency-graph.md); unsupported syntax fails explicitly.
-- External npm package version resolution is not implemented.
-- Platform-specific optional-installation behavior is not modeled. Optional peer metadata is honored to the extent described above.
+- The internal solver still selects one version per internal package name. External npm packages are resolved in a separate post-solve stage. The flat resolver selects one version per package name; the experimental `install-tree` resolver supports nested instances and Node-style ancestor lookup but does not reproduce npm Arborist's complete hoisting strategy.
+- External optional dependencies are selected for the acquisition host's OS/CPU/libc and incompatible optional packages are recorded as skipped. The install-tree resolver is opt-in with `--external-resolver install-tree`; the flat resolver remains the default until cross-platform and baseline comparisons are complete. See [External npm install tree](external-install-tree.md).
 - No source/API compatibility, tarball-to-tag provenance, ABI, build, link, or runtime validation is performed.
 - A successful solve is a dependency-consistent candidate set, not a verified compatibility set.

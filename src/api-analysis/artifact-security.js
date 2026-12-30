@@ -39,11 +39,13 @@ export function verifyTarballIntegrity(bytes, integrity) {
 /**
  * npm tarballs normally use a "package/" archive root, but packages published
  * from monorepos (notably DefinitelyTyped packages) can retain another single
- * top-level directory. Accept exactly one safe root directory and reject
+ * top-level directory. A bare root name is accepted only when the verbose tar
+ * listing confirms that it is a directory. Accept exactly one safe root and reject
  * absolute paths, traversal, and entries escaping that root.
  */
-export function validateArchiveEntries(listing) {
+export function validateArchiveEntries(listing, verboseListing = "") {
   const entries = listing.split(/\r?\n/).filter(Boolean);
+  const verboseEntries = verboseListing.split(/\r?\n/).filter(Boolean);
   if (entries.length === 0) throw new Error("npm tarball archive is empty");
   let archiveRoot;
   for (const entry of entries) {
@@ -62,7 +64,10 @@ export function validateArchiveEntries(listing) {
       throw new Error(`Unsafe path in npm tarball: ${entry}`);
     }
     if (segments.length === 1 && !normalized.endsWith("/")) {
-      throw new Error(`Unsafe archive root entry in npm tarball: ${entry}`);
+      const directoryEntry = verboseEntries.find((line) =>
+        line[0] === "d" && (line.endsWith(" " + entry) || line.endsWith(" " + entry + "/"))
+      );
+      if (!directoryEntry) throw new Error(`Unsafe archive root entry in npm tarball: ${entry}`);
     }
     if (archiveRoot === undefined) archiveRoot = root;
     if (root !== archiveRoot) {

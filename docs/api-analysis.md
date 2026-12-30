@@ -45,7 +45,7 @@ ABI and runtime checks belong to later integration-validation stages.
 
 The analyzer must consume the exact selected package versions from a solver result. It must not silently substitute a repository default branch or the newest npm version.
 
-For each selected package, acquire the published npm tarball for the exact version and require a supported SHA-2 SRI value from npm metadata. The implementation prefers SHA-512, verifies bytes before extraction, rejects malformed stronger integrity tokens, archive path traversal, links and special files, checks the extracted manifest name/version, and creates a local node_modules view without running package scripts. External npm packages are stored under a separate `_external/` tree and recorded separately from solver-selected GeaStack packages. Their runtime dependencies and required peer dependencies are recursively resolved. The v1 resolver requires one version to satisfy all observed ranges for a package name; it does not emulate npm nested multi-version installation, so conflicting ranges remain explicitly unresolved and keep the result partial. Preserve:
+For each selected package, acquire the published npm tarball for the exact version and require a supported SHA-2 SRI value from npm metadata. The implementation prefers SHA-512, verifies bytes before extraction, rejects malformed stronger integrity tokens, archive path traversal, links and special files, checks the extracted manifest name/version, and creates a local node_modules view without running package scripts. External npm packages are stored under a separate `_external/` tree and recorded separately from solver-selected GeaStack packages. Their runtime dependencies, required peer dependencies, and host-compatible `optionalDependencies` are recursively resolved. Optional packages are selected against the acquisition host's OS, CPU, and (when detectable) libc using the package manifest's `os`, `cpu`, and `libc` fields. Platform-incompatible optional packages are recorded as skipped rather than unresolved; the selected host platform and skipped package records are preserved in the artifact manifest. Optional peer dependencies remain uninstalled, matching npm's optional-peer semantics. The v1 resolver requires one version to satisfy all observed ranges for a package name; it does not emulate npm nested multi-version installation, so conflicting ranges remain explicitly unresolved and keep the result partial. The experimental nested install-tree resolver is currently intended for integration validation only; static API analysis rejects install-tree manifests until it can consume their per-instance external roots and provenance correctly. Preserve:
 
 - package name and version;
 - tarball URL and npm integrity/hash;
@@ -53,7 +53,7 @@ For each selected package, acquire the published npm tarball for the exact versi
 - extraction path and package export metadata;
 - analyzer/tool versions and configuration hashes.
 
-The collector's Git tag and commit evidence remains useful source provenance, but a tag is not a substitute for the published artifact. If the tarball cannot be acquired or verified, report that limitation and do not label the artifact-based API check as passed.
+The collector's Git tag and commit evidence remains useful source provenance, but a tag is not a substitute for the published artifact. Each acquisition generation is immutable after publication; old generations are retained until an operator can safely prune them after checking all manifests and active consumers. If the tarball cannot be acquired or verified, report that limitation and do not label the artifact-based API check as passed.
 
 Consumer analysis also needs the consumer's source translation units. Prefer the exact source package contents associated with the selected artifact when they are shipped. If build inputs are not shipped, use a separately acquired source checkout only when its relation to the selected package artifact is explicitly recorded. An unmatched or ambiguous tag must not be silently treated as the selected package source.
 
@@ -178,7 +178,7 @@ Install the TypeScript development dependency:
 npm install
 ~~~
 
-Acquire exact packages selected by the solver. Use a fresh output directory for each run. The command verifies the npm dist.integrity value and does not execute package lifecycle scripts:
+Acquire exact packages selected by the solver. Each run is written to a fresh immutable generation under the requested output directory; the artifact manifest points to the completed generation and previous generations remain available to existing readers. The command verifies the npm dist.integrity value and does not execute package lifecycle scripts:
 
 ~~~sh
 npm run acquire-artifacts -- \
@@ -243,7 +243,7 @@ Or check selected published declaration entrypoints directly when a package does
 }
 ~~~
 
-The declaration path above is illustrative. Use the actual types, typings, or exports declaration path from the extracted package.json. Artifact acquisition creates a local node_modules view of the selected package set so TypeScript can resolve internal package imports. External npm packages are acquired separately from the solver-selected GeaStack packages. Only packages resolved to those integrity-verified external artifact roots count as `external_verified`. Host-installed packages outside the recorded artifact roots remain unverified. Optional peer dependencies are not required by the external resolver; optional dependencies are not installed in this initial implementation. Any unresolved external dependency remains visible in the artifact manifest and keeps the analysis partial.
+The declaration path above is illustrative. Use the actual types, typings, or exports declaration path from the extracted package.json. Artifact acquisition creates a local node_modules view of the selected package set so TypeScript can resolve internal package imports. External npm packages are acquired separately from the solver-selected GeaStack packages. Only packages resolved to those integrity-verified external artifact roots count as `external_verified`. Host-installed packages outside the recorded artifact roots remain unverified. Optional peer dependencies are not installed. Host-compatible `optionalDependencies` are acquired using the acquisition host's OS/CPU/libc metadata; incompatible optional packages are recorded under `external_skipped` and surfaced by integration reports. This is host-platform selection, not cross-compilation target selection. Any unresolved external dependency remains visible in the artifact manifest and keeps the analysis partial. Platform-incompatible optional dependencies are visible separately and do not by themselves make the result partial.
 
 Run the TypeScript frontend:
 

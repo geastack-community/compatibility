@@ -262,3 +262,17 @@ test("checks imports resolved from integrity-verified external artifacts", async
     await rm(input.root, { recursive: true, force: true });
   }
 });
+
+test("rejects install-tree manifests until static analysis supports their external roots", async () => {
+  const input = await fixture("export interface Thing { id: string }\n");
+  input.artifacts.external_resolver = "install-tree";
+  input.artifacts.external_install_tree_packages = [];
+  try {
+    await assert.rejects(
+      analyzeTypeScriptProjects({ ...input, typescript: ts }),
+      /does not support install-tree external artifacts/
+    );
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});

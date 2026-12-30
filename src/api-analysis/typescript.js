@@ -147,6 +147,10 @@ export async function analyzeTypeScriptProjects({ solution, artifacts, plan, typ
   if (!artifacts || artifacts.status !== "artifacts_acquired" || !Array.isArray(artifacts.packages)) {
     throw new TypeError("TypeScript analysis requires verified acquired artifacts");
   }
+  if (artifacts.external_resolver === "install-tree" ||
+    Array.isArray(artifacts.external_install_tree_packages)) {
+    throw new TypeError("TypeScript API analysis does not support install-tree external artifacts; use the flat external resolver");
+  }
   if (!plan || plan.schema_version !== 1 || !Array.isArray(plan.consumers)) {
     throw new TypeError("Analysis plan must have schema_version 1 and a consumers array");
   }

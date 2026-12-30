@@ -240,3 +240,34 @@ test("reuses repository tag and release inventories for monorepo packages", asyn
   assert.equal(calls.filter((url) => url.includes("/tags?")).length, 1);
   assert.equal(calls.filter((url) => url.includes("/releases?")).length, 1);
 });
+
+test("does not send GitHub API credentials to raw content requests", async () => {
+  const requests = [];
+  const fetchImpl = async (url, init = {}) => {
+    requests.push({ url: String(url), headers: init.headers ?? {} });
+    if (url.endsWith("/repos/example/project")) return response({ default_branch: "main" });
+    if (url.includes("/tags?")) {
+      return response([{ name: "v1.0.0", commit: { sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }]);
+    }
+    if (url.includes("/releases?")) return response([]);
+    if (url === "https://registry.npmjs.org/sample") {
+      return response({ "dist-tags": {}, versions: { "1.0.0": { dist: {} } } });
+    }
+    if (url.includes("raw.githubusercontent.com")) {
+      return response(JSON.stringify({ name: "sample", version: "1.0.0" }));
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+  await collectSources({
+    sources: [{ id: "sample", repository: "example/project", package: "sample" }],
+    token: "api-only-secret",
+    fetchImpl,
+    collectedAt: "2026-01-05T00:00:00.000Z"
+  });
+  const apiRequests = requests.filter((item) => item.url.startsWith("https://api.github.com/"));
+  const rawRequests = requests.filter((item) => item.url.startsWith("https://raw.githubusercontent.com/"));
+  assert.ok(apiRequests.length > 0);
+  assert.ok(rawRequests.length > 0);
+  assert.ok(apiRequests.every((item) => item.headers.authorization === "Bearer api-only-secret"));
+  assert.ok(rawRequests.every((item) => item.headers.authorization === undefined));
+});

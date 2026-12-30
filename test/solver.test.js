@@ -182,6 +182,14 @@ test("keeps only in-scope external dependencies in external_dependencies", () =>
     ["left-pad"]
   );
   assert.deepEqual(
+    result.external_dependencies.map((item) => [
+      item.status,
+      item.next_stage,
+      item.analysis_scope
+    ]),
+    [["not_analyzed", "external_npm_resolution", "source_dependency_graph"]]
+  );
+  assert.deepEqual(
     result.excluded_dependencies.map((item) => [
       item.dependency.name,
       item.reason,

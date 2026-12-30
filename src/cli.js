@@ -81,7 +81,7 @@ async function solve() {
   console.log(`Solution: ${outputPath}`);
   if (result.status === "constraints_satisfied") {
     console.log(`Selected ${result.selected.length} package versions.`);
-    console.log(`External dependencies not analyzed: ${result.external_dependencies.length}`);
+    console.log(`External dependencies deferred to npm resolution: ${result.external_dependencies.length}`);
     console.log(`Search nodes: ${result.search.nodes}; backtracks: ${result.search.backtracks}`);
   } else {
     for (const item of result.diagnostics ?? []) {
@@ -99,12 +99,31 @@ async function acquireArtifacts() {
   const outputPath = argument("--output", "data/artifacts/latest");
   const manifestPath = argument("--manifest-output", `${outputPath}.json`);
   const solution = await readJson(solutionPath, "solver solution");
-  const result = await acquireSelectedArtifacts(solution, { outputDir: outputPath });
+  const resolver = argument("--external-resolver", "flat");
+  if (!["flat", "install-tree"].includes(resolver)) {
+    throw new Error("--external-resolver must be flat or install-tree");
+  }
+  const libc = argument("--libc", undefined);
+  if (libc !== undefined && !["glibc", "musl"].includes(libc)) {
+    throw new Error("--libc must be glibc or musl");
+  }
+  const result = await acquireSelectedArtifacts(solution, {
+    outputDir: outputPath,
+    externalResolver: resolver === "install-tree" ? "install-tree" : undefined,
+    libc
+  });
   await writeSnapshot(result, manifestPath);
   console.log(`Artifact acquisition status: ${result.status}`);
+  console.log(`External resolver: ${resolver}`);
   console.log(`Verified internal packages: ${result.packages.length}`);
-  console.log(`Verified external packages: ${result.external_packages?.length ?? 0}`);
-  console.log(`Unresolved external packages: ${result.external_unresolved?.length ?? 0}`);
+  console.log(`Verified external packages: ${result.external_install_tree_packages?.length ?? result.external_packages?.length ?? 0}`);
+  console.log(`External host platform: ${JSON.stringify(result.external_platform ?? null)}`);
+  console.log(`Skipped platform-specific optional packages: ${result.external_skipped?.length ?? 0}`);
+  const unresolvedExternal = result.external_unresolved ?? [];
+  console.log(`Unresolved external packages: ${unresolvedExternal.length}`);
+  for (const item of unresolvedExternal) {
+    console.error(`  ${item.package ?? "<unknown>"}: ${item.status ?? "unresolved"}${item.message ? " — " + item.message : ""}`);
+  }
   console.log(`Artifact root: ${result.output_root}`);
   console.log(`Artifact manifest: ${manifestPath}`);
 }
@@ -245,7 +264,7 @@ async function main() {
   console.error("  npm run collect -- [--config config/sources.json] [--output data/snapshots/latest.json]");
   console.error("  npm run graph -- [--input data/snapshots/latest.json] [--output data/graphs/latest.json]");
   console.error("  npm run solve -- --roots <package[@range],...> [--input data/graphs/latest.json]");
-  console.error("  npm run acquire-artifacts -- --solution <file> --output <directory>");
+  console.error("  npm run acquire-artifacts -- --solution <file> --output <directory> [--external-resolver flat|install-tree] [--libc glibc|musl]");
   console.error("  npm run analyze-api -- --solution <file> --artifacts <file> --plan <file> --output <file>");
   console.error("  npm run validate-builds -- --solution <file> --artifacts <file> --plan <file> --output <file>");
   console.error("  npm run validate-source-builds -- --solution <file> --snapshot <file> --plan <file> --workspace <dir> --output <file>");

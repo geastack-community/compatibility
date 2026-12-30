@@ -116,7 +116,9 @@ function propagate(state, packageByName, edgesBySource, kinds) {
           state.external.push({
             from: { ...edge.from },
             dependency: { ...edge.dependency },
-            status: "not_analyzed"
+            status: "not_analyzed",
+            next_stage: "external_npm_resolution",
+            analysis_scope: "source_dependency_graph"
           });
           continue;
         }
