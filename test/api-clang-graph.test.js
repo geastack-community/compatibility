@@ -65,7 +65,7 @@ test("merges declarations and resolves references across translation units by ma
     }
   ]);
 
-  assert.equal(result.summary.translation_units, 3);
+  assert.equal(result.summary.translation_units, 4);
   assert.equal(result.summary.extracted_translation_units, 3);
   assert.equal(result.summary.skipped_translation_units, 1);
   assert.equal(result.summary.declarations, 1);
