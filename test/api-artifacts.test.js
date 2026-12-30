@@ -874,3 +874,161 @@ test("acquireSelectedArtifacts can opt into the nested external install tree", a
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("preserves required peer constraints when a package also declares the same runtime dependency", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: "https://registry.npmjs.org/" + name + "/-/" + name + "-" + version + ".tgz",
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    parent: { versions: { "1.0.0": make("parent", "1.0.0", {
+      dependencies: { child: "*" },
+      peerDependencies: { child: "^1.0.0" }
+    }) } },
+    child: { versions: {
+      "1.0.0": make("child", "1.0.0"),
+      "2.0.0": make("child", "2.0.0")
+    } }
+  };
+  const result = await resolveExternalPackages({
+    external_dependencies: [{
+      from: { package: "root", version: "1.0.0" },
+      dependency: { name: "parent", range: "1.0.0", kind: "runtime" }
+    }]
+  }, {
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.equal(result.packages.find((item) => item.package === "child")?.version, "1.0.0");
+  assert.deepEqual(result.unresolved, []);
+});
+
+test("retries a child after replacement removes its conflicting parent constraint", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: "https://registry.npmjs.org/" + name + "/-/" + name + "-" + version + ".tgz",
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    "a-parent": { versions: {
+      "1.0.0": make("a-parent", "1.0.0"),
+      "2.0.0": make("a-parent", "2.0.0", { dependencies: { "b-shared": "2.0.0" } })
+    } },
+    "b-shared": { versions: { "1.0.0": make("b-shared", "1.0.0"), "2.0.0": make("b-shared", "2.0.0") } },
+    "z-parent": { versions: { "1.0.0": make("z-parent", "1.0.0", { dependencies: { "a-parent": "1.0.0" } }) } }
+  };
+  const result = await resolveExternalPackages({
+    external_dependencies: [
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "a-parent", range: "*", kind: "runtime" } },
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "b-shared", range: "1.0.0", kind: "runtime" } },
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "z-parent", range: "1.0.0", kind: "runtime" } }
+    ]
+  }, {
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.equal(result.packages.find((item) => item.package === "a-parent")?.version, "1.0.0");
+  assert.equal(result.packages.find((item) => item.package === "b-shared")?.version, "1.0.0");
+  assert.deepEqual(result.unresolved, []);
+});
+
+test("validates internal dependencies introduced by a replacement version", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: "https://registry.npmjs.org/" + name + "/-/" + name + "-" + version + ".tgz",
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    "a-parent": { versions: {
+      "1.0.0": make("a-parent", "1.0.0", { dependencies: { core: "^2.0.0" } }),
+      "2.0.0": make("a-parent", "2.0.0")
+    } },
+    "z-parent": { versions: { "1.0.0": make("z-parent", "1.0.0", { dependencies: { "a-parent": "1.0.0" } }) } }
+  };
+  const result = await resolveExternalPackages({
+    selected: [{ package: "core", version: "1.0.0" }],
+    external_dependencies: [
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "a-parent", range: "*", kind: "runtime" } },
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "z-parent", range: "1.0.0", kind: "runtime" } }
+    ]
+  }, {
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.equal(result.packages.find((item) => item.package === "a-parent")?.version, "1.0.0");
+  assert.equal(result.unresolved.find((item) => item.package === "core")?.status, "selected_internal_version_conflict");
+});
+
+test("removes obsolete internal conflicts owned by a replaced package version", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: "https://registry.npmjs.org/" + name + "/-/" + name + "-" + version + ".tgz",
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    "a-parent": { versions: {
+      "1.0.0": make("a-parent", "1.0.0"),
+      "2.0.0": make("a-parent", "2.0.0", { dependencies: { core: "^2.0.0" } })
+    } },
+    "z-parent": { versions: { "1.0.0": make("z-parent", "1.0.0", { dependencies: { "a-parent": "1.0.0" } }) } }
+  };
+  const result = await resolveExternalPackages({
+    selected: [{ package: "core", version: "1.0.0" }],
+    external_dependencies: [
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "a-parent", range: "*", kind: "runtime" } },
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "z-parent", range: "1.0.0", kind: "runtime" } }
+    ]
+  }, {
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.equal(result.packages.find((item) => item.package === "a-parent")?.version, "1.0.0");
+  assert.deepEqual(result.unresolved, []);
+});
+
+test("removes stale optional skips when the same dependency later becomes required", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: "https://registry.npmjs.org/" + name + "/-/" + name + "-" + version + ".tgz",
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    "a-binding": { versions: { "1.0.0": make("a-binding", "1.0.0", { os: ["darwin"] }) } },
+    "z-parent": { versions: { "1.0.0": make("z-parent", "1.0.0", { dependencies: { "a-binding": "1.0.0" } }) } }
+  };
+  const result = await resolveExternalPackages({
+    external_dependencies: [
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "a-binding", range: "1.0.0", kind: "optional" } },
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "z-parent", range: "1.0.0", kind: "runtime" } }
+    ]
+  }, {
+    platform: "linux",
+    arch: "x64",
+    libc: "glibc",
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.equal(result.unresolved.find((item) => item.package === "a-binding")?.status, "platform_incompatible");
+  assert.deepEqual(result.skipped, []);
+});
