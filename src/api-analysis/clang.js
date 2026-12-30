@@ -376,6 +376,7 @@ export async function analyzeClangProjects({
     sortText(a.source ?? "", b.source ?? "")
   );
 
+  if (astIncomplete) incomplete = true;
   const status = failed ? "failed" : incomplete || executed === 0 ? "partial" : "static_api_passed";
   return {
     schema_version: 1,
@@ -387,6 +388,19 @@ export async function analyzeClangProjects({
     configurations,
     translation_units: translationUnits,
     diagnostics,
+    ast: plan.consumers.some((consumer) =>
+      consumer.compilation_databases?.some((database) => database.extract_ast === true)
+    ) ? {
+      status: astIncomplete ? "partial" : "extracted",
+      translation_units: astTranslationUnits,
+      summary: {
+        translation_units: astTranslationUnits.length,
+        extracted: astTranslationUnits.filter((item) => item.status === "extracted").length,
+        not_run: astTranslationUnits.filter((item) => item.status === "not_run").length,
+        declarations: astTranslationUnits.reduce((sum, item) => sum + (item.summary?.declarations ?? 0), 0),
+        references: astTranslationUnits.reduce((sum, item) => sum + (item.summary?.references ?? 0), 0)
+      }
+    } : null,
     summary: {
       total: translationUnits.length,
       executed,
