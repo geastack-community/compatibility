@@ -72,7 +72,8 @@ function syntaxOnlyArguments(args) {
 
 function parseDiagnostics(stderr, cwd, source) {
   const records = [];
-  for (const line of stderr.split(/\r?\n/)) {
+  for (const line of stderr.split(/\r?
+/)) {
     const match = /^(.*?):(\d+):(\d+): (fatal error|error|warning|note): (.*)$/.exec(line);
     if (!match) continue;
     records.push({
@@ -100,14 +101,26 @@ function runCompiler(executable, args, cwd, timeoutMs, maxStdoutBytes = Number.P
     });
     let stdout = "";
     let stderr = "";
-    let timedOut = false;\n    let outputLimitExceeded = false;\n    let stdoutBytes = 0;
+    let timedOut = false;
+    let outputLimitExceeded = false;
+    let stdoutBytes = 0;
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill();
     }, timeoutMs);
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {\n      if (outputLimitExceeded) return;\n      const value = Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);\n      stdoutBytes += Buffer.byteLength(value);\n      if (stdoutBytes > maxStdoutBytes) {\n        outputLimitExceeded = true;\n        child.kill();\n        return;\n      }\n      stdout += value;\n    });
+    child.stdout.on("data", (chunk) => {
+      if (outputLimitExceeded) return;
+      const value = Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);
+      stdoutBytes += Buffer.byteLength(value);
+      if (stdoutBytes > maxStdoutBytes) {
+        outputLimitExceeded = true;
+        child.kill();
+        return;
+      }
+      stdout += value;
+    });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
     child.on("error", (error) => {
       clearTimeout(timer);
@@ -149,7 +162,7 @@ export async function analyzeClangProjects({
   if (!artifacts || artifacts.status !== "artifacts_acquired" || !Array.isArray(artifacts.packages)) {
     throw new TypeError("Clang analysis requires verified acquired artifacts");
   }
-  if (!Number.isSafeInteger(astMaxBytes) || astMaxBytes < 1024 * 1024) {\n    throw new RangeError("astMaxBytes must be a safe integer of at least 1 MiB");\n  }\n  if (!Number.isSafeInteger(astMaxBytes) || astMaxBytes < 1024 * 1024) {
+  if (!Number.isSafeInteger(astMaxBytes) || astMaxBytes < 1024 * 1024) {
     throw new RangeError("astMaxBytes must be a safe integer of at least 1 MiB");
   }
   if (!plan || plan.schema_version !== 1 || !Array.isArray(plan.consumers)) {
@@ -315,7 +328,16 @@ export async function analyzeClangProjects({
           status,
           message: result.error ?? (result.timedOut ? `Compiler exceeded timeout of ${timeoutMs}ms` : null)
         });
-        if (databaseSpec.extract_ast === true && status !== "passed") {\n          astIncomplete = true;\n          astTranslationUnits.push({\n            consumer_package: consumer.package,\n            source: relative(root, source).split(sep).join("/"),\n            status: "not_run",\n            reason: "AST extraction requires a successfully compiled translation unit"\n          });\n        }\n        if (databaseSpec.extract_ast === true && status === "passed") {
+        if (databaseSpec.extract_ast === true && status !== "passed") {
+          astIncomplete = true;
+          astTranslationUnits.push({
+            consumer_package: consumer.package,
+            source: relative(root, source).split(sep).join("/"),
+            status: "not_run",
+            reason: "AST extraction requires a successfully compiled translation unit"
+          });
+        }
+        if (databaseSpec.extract_ast === true && status === "passed") {
           const astRun = await runCommand(
             compiler,
             [...syntaxOnlyArguments(args), "-Xclang", "-ast-dump=json"],
