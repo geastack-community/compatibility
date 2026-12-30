@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "description": "Clang semantic analysis plan. Paths are relative to each selected consumer artifact; populate only with compile_commands.json files generated for the exact consumer source and target profile.",
+  "consumers": []
+}
