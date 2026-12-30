@@ -197,6 +197,8 @@ test("extracts AST declarations and references when enabled in the analysis plan
     assert.ok(calls[1].includes("-ast-dump=json"));
     assert.equal(result.ast.status, "extracted");
     assert.equal(result.ast.summary.declarations, 1);
+    assert.equal(result.ast.reference_graph.summary.extracted_translation_units, 1);
+    assert.equal(result.ast.reference_graph.summary.declarations, 1);
     assert.equal(result.ast.translation_units[0].declarations[0].name, "main");
   } finally {
     await rm(input.root, { recursive: true, force: true });
