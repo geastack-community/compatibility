@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: native-wasm-consumer-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   native-wasm-consumer:
     name: Linux x64 / Node.js 24 / Emscripten
