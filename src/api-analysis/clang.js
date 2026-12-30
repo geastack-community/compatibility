@@ -311,7 +311,7 @@ export async function analyzeClangProjects({
           status,
           message: result.error ?? (result.timedOut ? `Compiler exceeded timeout of ${timeoutMs}ms` : null)
         });
-        if (databaseSpec.extract_ast === true && status === "passed") {
+        if (databaseSpec.extract_ast === true && status !== "passed") {\n          astIncomplete = true;\n          astTranslationUnits.push({\n            consumer_package: consumer.package,\n            source: relative(root, source).split(sep).join("/"),\n            status: "not_run",\n            reason: "AST extraction requires a successfully compiled translation unit"\n          });\n        }\n        if (databaseSpec.extract_ast === true && status === "passed") {
           const astRun = await runCommand(
             compiler,
             [...syntaxOnlyArguments(args), "-Xclang", "-ast-dump=json"],
@@ -391,7 +391,7 @@ export async function analyzeClangProjects({
     ast: plan.consumers.some((consumer) =>
       consumer.compilation_databases?.some((database) => database.extract_ast === true)
     ) ? {
-      status: astIncomplete ? "partial" : "extracted",
+      status: astIncomplete || astTranslationUnits.length !== astExpected ? "partial" : "extracted",
       translation_units: astTranslationUnits,
       summary: {
         translation_units: astTranslationUnits.length,
