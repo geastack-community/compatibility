@@ -279,7 +279,7 @@ export async function collectSources({
     try {
       currentManifest = normalizeManifest(JSON.parse(await fetchText(
         rawManifestUrl(repository, repositoryInfo.default_branch, packageDirectory),
-        { fetchImpl, headers: authHeaders }
+        { fetchImpl, headers: rawManifestHeaders }
       )));
     } catch (error) {
       if (error.status === 404) currentManifestError = "not_found";
