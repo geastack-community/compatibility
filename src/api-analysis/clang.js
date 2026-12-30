@@ -434,6 +434,7 @@ export async function analyzeClangProjects({
     ast: astEnabled ? {
       status: astIncomplete || astTranslationUnits.length !== astExpected ? "partial" : "extracted",
       translation_units: astTranslationUnits,
+      reference_graph: referenceGraph,
       summary: {
         translation_units: astTranslationUnits.length,
         extracted: astTranslationUnits.filter((item) => item.status === "extracted").length,
