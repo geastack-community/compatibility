@@ -1032,3 +1032,74 @@ test("removes stale optional skips when the same dependency later becomes requir
   assert.equal(result.unresolved.find((item) => item.package === "a-binding")?.status, "platform_incompatible");
   assert.deepEqual(result.skipped, []);
 });
+
+test("drops failures from an optional subtree rejected by its verified archive", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-optional-subtree-"));
+  try {
+    const packageRoot = join(root, "package");
+    const archive = join(root, "parent.tgz");
+    const outputRoot = join(root, "artifacts");
+    await mkdir(packageRoot);
+    await writeFile(join(packageRoot, "package.json"), JSON.stringify({
+      name: "optional-parent",
+      version: "1.0.0",
+      os: ["darwin"],
+      dependencies: { "orphan-child": "1.0.0" }
+    }));
+    await writeFile(join(packageRoot, "index.js"), "module.exports = true;\n");
+    await execFile("tar", ["-czf", archive, "-C", root, "package"]);
+    const bytes = await readFile(archive);
+    const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
+    const parentTarball = "https://registry.npmjs.org/optional-parent/-/optional-parent-1.0.0.tgz";
+    const childTarball = "https://registry.npmjs.org/orphan-child/-/orphan-child-1.0.0.tgz";
+    const result = await acquireExternalInstallTreeArtifacts({
+      external_dependencies: [{
+        from: { package: "root", version: "1.0.0" },
+        dependency: { name: "optional-parent", range: "1.0.0", kind: "optional" }
+      }]
+    }, {
+      outputDir: outputRoot,
+      platform: "linux",
+      arch: "x64",
+      libc: "glibc",
+      fetchImpl: async (url) => {
+        const value = String(url);
+        if (value === parentTarball) {
+          return {
+            ok: true,
+            status: 200,
+            url: parentTarball,
+            arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+          };
+        }
+        if (value === childTarball) return { ok: false, status: 503 };
+        if (value.endsWith("/optional-parent")) {
+          return {
+            ok: true,
+            json: async () => ({ versions: { "1.0.0": {
+              os: ["linux"],
+              dependencies: { "orphan-child": "1.0.0" },
+              dist: { tarball: parentTarball, integrity }
+            } } })
+          };
+        }
+        if (value.endsWith("/orphan-child")) {
+          return {
+            ok: true,
+            json: async () => ({ versions: { "1.0.0": {
+              dist: { tarball: childTarball, integrity: "sha512-YWJj" }
+            } } })
+          };
+        }
+        throw new Error("Unexpected URL: " + value);
+      }
+    });
+    assert.equal(result.status, "artifacts_acquired");
+    assert.deepEqual(result.external_install_tree_packages, []);
+    assert.deepEqual(result.external_unresolved, []);
+    assert.equal(result.external_skipped[0].package, "optional-parent");
+    assert.deepEqual(result.instances, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
