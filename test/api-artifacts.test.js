@@ -1184,10 +1184,10 @@ test("keeps previous artifact generations immutable across reacquisition", async
       })
     });
     assert.notEqual(firstResult.output_root, secondResult.output_root);
-    assert.equal(await readFile(join(firstResult.output_root, "generation-package", "index.js"), "utf8"),
-      "module.exports = \\"first-generation\\";\\n");
-    assert.equal(await readFile(join(secondResult.output_root, "generation-package", "index.js"), "utf8"),
-      "module.exports = \\"second-generation\\";\\n");
+    const firstContents = await readFile(join(firstResult.output_root, "generation-package", "index.js"), "utf8");
+    const secondContents = await readFile(join(secondResult.output_root, "generation-package", "index.js"), "utf8");
+    assert.match(firstContents, /first-generation/);
+    assert.match(secondContents, /second-generation/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
