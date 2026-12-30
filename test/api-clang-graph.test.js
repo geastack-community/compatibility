@@ -1,0 +1,89 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildClangReferenceGraph } from "../src/api-analysis/clang-graph.js";
+
+test("merges declarations and resolves references across translation units by mangled name", () => {
+  const result = buildClangReferenceGraph([
+    {
+      consumer_package: "@scope/consumer",
+      source: "src/first.cpp",
+      status: "extracted",
+      declarations: [],
+      references: [{
+        kind: "CallExpr",
+        file: "/consumer/src/first.cpp",
+        line: 12,
+        column: 4,
+        name: "provider_api",
+        target_name: "provider_api",
+        target_type: "int ()",
+        target_package: null,
+        target_symbol_key: "mangled:_Z12provider_apiv"
+      }]
+    },
+    {
+      consumer_package: "@scope/consumer",
+      source: "src/second.cpp",
+      status: "extracted",
+      declarations: [{
+        id: "local-id",
+        kind: "FunctionDecl",
+        name: "provider_api",
+        type: "int ()",
+        mangled_name: "_Z12provider_apiv",
+        symbol_key: "mangled:_Z12provider_apiv",
+        file: "/provider/include/api.hpp",
+        line: 7,
+        column: 1,
+        owner_package: "@scope/provider"
+      }],
+      references: []
+    },
+    {
+      consumer_package: "@scope/consumer",
+      source: "src/skipped.cpp",
+      status: "not_run",
+      reason: "compiler unavailable"
+    }
+  ]);
+
+  assert.equal(result.summary.translation_units, 3);
+  assert.equal(result.summary.extracted_translation_units, 2);
+  assert.equal(result.summary.skipped_translation_units, 1);
+  assert.equal(result.summary.declarations, 1);
+  assert.equal(result.summary.cross_translation_unit_references, 1);
+  assert.equal(result.edges[0].provider_package, "@scope/provider");
+  assert.equal(result.edges[0].resolution, "cross_translation_unit");
+});
+
+test("does not guess when a mangled symbol is declared by multiple provider packages", () => {
+  const declaration = (pkg) => ({
+    kind: "FunctionDecl",
+    name: "shared_api",
+    type: "void ()",
+    symbol_key: "mangled:_Z10shared_apiv",
+    file: `/${pkg}/include/api.hpp`,
+    owner_package: pkg
+  });
+  const result = buildClangReferenceGraph([
+    {
+      consumer_package: "@scope/consumer",
+      source: "src/main.cpp",
+      status: "extracted",
+      declarations: [declaration("@scope/provider-a"), declaration("@scope/provider-b")],
+      references: [{
+        kind: "CallExpr",
+        file: "/consumer/src/main.cpp",
+        line: 3,
+        column: 2,
+        target_name: "shared_api",
+        target_symbol_key: "mangled:_Z10shared_apiv",
+        target_package: null
+      }]
+    }
+  ]);
+
+  assert.equal(result.summary.ambiguous_references, 1);
+  assert.equal(result.edges[0].provider_package, null);
+  assert.equal(result.edges[0].resolution, "ambiguous");
+});
