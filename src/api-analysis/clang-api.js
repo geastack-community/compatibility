@@ -26,6 +26,8 @@ export function buildClangConsumerApiSurface(referenceGraph, { profile = null } 
   const unresolved = [];
   const uncomparable = [];
   for (const edge of referenceGraph.edges) {
+    // References owned by the consumer itself are not provider requirements.
+    if (edge.provider_package && edge.provider_package === edge.consumer_package) continue;
     if (!edge.provider_package ||
       !["translation_unit", "cross_translation_unit"].includes(edge.resolution)) {
       unresolved.push({
