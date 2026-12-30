@@ -79,3 +79,17 @@ test("does not depend on compilation database entry ordering", () => {
   const ordered = { ...value, entries: [...value.entries, second] };
   assert.equal(fingerprint(reversed), fingerprint(ordered));
 });
+
+test("normalizes package-local framework and module paths", () => {
+  const make = (root) => {
+    const value = database(root);
+    value.entries[0].arguments.push(
+      "-F", join(value.provider, "Frameworks"),
+      "-iframework" + join(value.provider, "SystemFrameworks"),
+      "-fmodules-cache-path=" + join(value.consumer, ".cache", "modules")
+    );
+    return value;
+  };
+  assert.equal(fingerprint(make("/tmp/acquisition-framework-one")),
+    fingerprint(make("/var/tmp/acquisition-framework-two")));
+});
