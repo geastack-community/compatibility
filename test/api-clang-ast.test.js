@@ -161,3 +161,43 @@ test("tracks file changes on non-declaration AST nodes before later declarations
   assert.equal(result.declarations[0].file, "/provider/include/api.hpp");
   assert.equal(result.declarations[0].owner_package, "@scope/provider");
 });
+
+
+test("uses macro expansion coordinates and ownership rather than spelling location", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      kind: "FunctionDecl",
+      name: "expanded_api",
+      type: { qualType: "void ()" },
+      loc: {
+        spellingLoc: {
+          file: "/provider/include/macros.hpp",
+          line: 3,
+          col: 8,
+          offset: 42
+        },
+        expansionLoc: {
+          file: "/consumer/src/main.cpp",
+          line: 19,
+          col: 2,
+          offset: 301
+        }
+      }
+    }]
+  }, {
+    source: "/consumer/src/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  assert.equal(result.declarations.length, 1);
+  assert.equal(result.declarations[0].file, "/consumer/src/main.cpp");
+  assert.equal(result.declarations[0].line, 19);
+  assert.equal(result.declarations[0].column, 2);
+  assert.equal(result.declarations[0].owner_package, "@scope/consumer");
+});
