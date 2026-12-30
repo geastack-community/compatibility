@@ -1,0 +1,139 @@
+import { isAbsolute, resolve } from "node:path";
+
+const DECLARATION_KINDS = new Set([
+  "FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl",
+  "CXXConversionDecl", "VarDecl", "FieldDecl", "ParmVarDecl", "RecordDecl",
+  "CXXRecordDecl", "EnumDecl", "EnumConstantDecl", "TypedefDecl", "TypeAliasDecl",
+  "NamespaceDecl", "ClassTemplateDecl", "FunctionTemplateDecl",
+  "TypeAliasTemplateDecl", "ConceptDecl"
+]);
+
+function locationFile(location) {
+  if (!location || typeof location !== "object") return null;
+  for (const candidate of [location, location.expansionLoc, location.spellingLoc]) {
+    if (candidate && typeof candidate.file === "string") return candidate.file;
+  }
+  return null;
+}
+
+function sourceLocation(node, fallback) {
+  const loc = node.loc ?? node.range?.begin ?? null;
+  const file = locationFile(loc);
+  return {
+    file: file ? (isAbsolute(file) ? file : resolve(fallback, file)) : fallback,
+    line: loc?.line ?? null,
+    column: loc?.col ?? null,
+    offset: loc?.offset ?? null
+  };
+}
+
+function ownerOf(file, packageRoots) {
+  return packageRoots.find((item) => item.paths.some((root) => {
+    const path = resolve(file);
+    const base = resolve(root);
+    return path === base || path.startsWith(base.endsWith("/") ? base : `${base}/`) ||
+      path.startsWith(base.endsWith("\\\\") ? base : `${base}\\\\`);
+  }))?.package ?? null;
+}
+
+/**
+ * Extract a deterministic, intentionally conservative inventory from Clang's
+ * -ast-dump=json output. This is a reference index, not an ABI/API verdict.
+ */
+export function extractClangAst(ast, { source, consumerPackage, packageRoots = [] } = {}) {
+  if (!ast || typeof ast !== "object" || typeof ast.kind !== "string") {
+    throw new TypeError("Expected a Clang JSON AST root node");
+  }
+  if (typeof source !== "string" || typeof consumerPackage !== "string") {
+    throw new TypeError("AST extraction requires source and consumerPackage");
+  }
+
+  const declarations = [];
+  const references = [];
+  const declarationById = new Map();
+
+  function visit(node) {
+    if (!node || typeof node !== "object") return;
+    if (typeof node.kind === "string" && DECLARATION_KINDS.has(node.kind) &&
+      typeof node.name === "string" && node.name.length > 0 && !node.isImplicit) {
+      const location = sourceLocation(node, source);
+      const record = {
+        id: typeof node.id === "string" ? node.id : null,
+        kind: node.kind,
+        name: node.name,
+        type: node.type?.qualType ?? null,
+        mangled_name: node.mangledName ?? null,
+        storage_class: node.storageClass ?? null,
+        access: node.access ?? null,
+        file: location.file,
+        line: location.line,
+        column: location.column,
+        owner_package: ownerOf(location.file, packageRoots)
+      };
+      declarations.push(record);
+      if (record.id) declarationById.set(record.id, record);
+    }
+
+    const referenced = node.referencedDecl ??
+      (typeof node.referencedMemberDecl === "string"
+        ? { id: node.referencedMemberDecl, kind: "MemberDecl", name: null }
+        : null);
+    if (referenced && typeof referenced === "object") {
+      const location = sourceLocation(node, source);
+      references.push({
+        kind: node.kind ?? "UnknownReference",
+        name: referenced.name ?? null,
+        declaration_id: referenced.id ?? null,
+        declaration_kind: referenced.kind ?? null,
+        declaration_type: referenced.type?.qualType ?? null,
+        target_package: null,
+        file: location.file,
+        line: location.line,
+        column: location.column
+      });
+    }
+
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) {
+        for (const child of value) visit(child);
+      } else if (value && typeof value === "object") {
+        // Do not revisit reference metadata as if it were a declaration subtree.
+        if (value === node.referencedDecl) continue;
+        visit(value);
+      }
+    }
+  }
+
+  visit(ast);
+  for (const reference of references) {
+    const target = reference.declaration_id
+      ? declarationById.get(reference.declaration_id)
+      : null;
+    reference.target_package = target?.owner_package ?? null;
+    reference.target_name = target?.name ?? reference.name;
+    reference.target_type = target?.type ?? reference.declaration_type;
+  }
+
+  const declarationKey = (item) =>
+    [item.file, item.line ?? 0, item.column ?? 0, item.kind, item.name, item.type ?? ""].join("\\0");
+  const referenceKey = (item) =>
+    [item.file, item.line ?? 0, item.column ?? 0, item.kind, item.target_name ?? ""].join("\\0");
+  declarations.sort((a, b) => declarationKey(a).localeCompare(declarationKey(b)));
+  references.sort((a, b) => referenceKey(a).localeCompare(referenceKey(b)));
+
+  return {
+    declarations,
+    references,
+    summary: {
+      declarations: declarations.length,
+      references: references.length,
+      provider_declarations: declarations.filter((item) =>
+        item.owner_package && item.owner_package !== consumerPackage
+      ).length,
+      provider_references: references.filter((item) =>
+        item.target_package && item.target_package !== consumerPackage
+      ).length,
+      unresolved_reference_targets: references.filter((item) => !item.target_package).length
+    }
+  };
+}
