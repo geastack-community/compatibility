@@ -86,10 +86,11 @@ function removeConstraintsFromParent(constraints, parent, version) {
 }
 
 function pruneOrphanedPackages(names, constraints, selected, unresolved, skipped, pending, internal) {
+  const selectedNames = new Set(selected.keys());
   const isRootConstraint = (item) =>
     item.from.package === "<root>" ||
     internal.get(item.from.package) === item.from.version ||
-    !selected.has(item.from.package);
+    !selectedNames.has(item.from.package);
   const queue = [];
   for (const [name, items] of constraints) {
     if (items.some(isRootConstraint)) queue.push(name);
