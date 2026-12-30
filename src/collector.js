@@ -187,6 +187,7 @@ function matchNpmVersionsToTags(tags, versions) {
 export async function collectSources({
   sources,
   token = process.env.GITHUB_TOKEN,
+  rawManifestHeaders = {},
   fetchImpl = fetch,
   collectedAt = new Date().toISOString()
 }) {
@@ -239,7 +240,7 @@ export async function collectSources({
       try {
         packageManifest = normalizeManifest(JSON.parse(await fetchText(
           rawManifestUrl(repository, tag.name, packageDirectory),
-          { fetchImpl, headers: authHeaders }
+          { fetchImpl, headers: rawManifestHeaders }
         )));
       } catch (error) {
         if (error.status === 404) manifestError = "not_found";
