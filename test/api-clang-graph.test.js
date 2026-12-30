@@ -41,6 +41,24 @@ test("merges declarations and resolves references across translation units by ma
     },
     {
       consumer_package: "@scope/consumer",
+      source: "src/third.cpp",
+      status: "extracted",
+      declarations: [{
+        id: "different-process-id",
+        kind: "FunctionDecl",
+        name: "provider_api",
+        type: "int ()",
+        mangled_name: "_Z12provider_apiv",
+        symbol_key: "mangled:_Z12provider_apiv",
+        file: "/provider/include/api.hpp",
+        line: 7,
+        column: 1,
+        owner_package: "@scope/provider"
+      }],
+      references: []
+    },
+    {
+      consumer_package: "@scope/consumer",
       source: "src/skipped.cpp",
       status: "not_run",
       reason: "compiler unavailable"
@@ -48,9 +66,10 @@ test("merges declarations and resolves references across translation units by ma
   ]);
 
   assert.equal(result.summary.translation_units, 3);
-  assert.equal(result.summary.extracted_translation_units, 2);
+  assert.equal(result.summary.extracted_translation_units, 3);
   assert.equal(result.summary.skipped_translation_units, 1);
   assert.equal(result.summary.declarations, 1);
+  assert.equal(result.nodes[0].locations.length, 2);
   assert.equal(result.summary.cross_translation_unit_references, 1);
   assert.equal(result.edges[0].provider_package, "@scope/provider");
   assert.equal(result.edges[0].resolution, "cross_translation_unit");
