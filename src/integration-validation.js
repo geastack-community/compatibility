@@ -108,7 +108,7 @@ async function copyPackage(item, nodeModulesRoot, artifactRoot, label, workspace
     } catch (error) {
       if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
     }
-    if (existingManifest?.name === item.package && existingManifest?.version === item.version) {
+    if (label !== "External" && existingManifest?.name === item.package && existingManifest?.version === item.version) {
       return { package: item.package, version: item.version, path: destination, reused: true };
     }
     // A parent package archive may contain a bundled node_modules tree. The
