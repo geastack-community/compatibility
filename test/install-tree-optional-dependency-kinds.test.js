@@ -119,3 +119,35 @@ test("keeps an optional platform skip when a different required range fails", as
   assert.equal(result.skipped[0].range, "^1.0.0");
   assert.equal(result.skipped[0].status, "optional_platform_incompatible");
 });
+
+test("accepts npm any selectors when the host libc is unknown", async () => {
+  const result = await resolveExternalInstallTree({
+    selected: [{ package: "consumer", version: "1.0.0" }],
+    external_dependencies: [{
+      from: { package: "consumer", version: "1.0.0" },
+      dependency: { name: "platform-addon", range: "^1.0.0", kind: "runtime" }
+    }]
+  }, {
+    platform: "linux",
+    arch: "x64",
+    libc: null,
+    fetchImpl: fetchMetadata({
+      versions: {
+        "1.0.0": {
+          os: ["any"],
+          cpu: "any",
+          libc: ["any"],
+          dist: {
+            tarball: "https://registry.npmjs.org/platform-addon/-/platform-addon-1.0.0.tgz",
+            integrity: "sha512-YWJj"
+          }
+        }
+      }
+    })
+  });
+
+  assert.equal(result.status, "constraints_satisfied");
+  assert.equal(result.instances.length, 1);
+  assert.equal(result.instances[0].package, "platform-addon");
+  assert.deepEqual(result.unresolved, []);
+});
