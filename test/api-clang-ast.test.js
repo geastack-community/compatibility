@@ -7,6 +7,13 @@ test("extracts declarations and resolves references to provider package ownershi
     kind: "TranslationUnitDecl",
     inner: [
       {
+        id: "provider-type",
+        kind: "TypedefDecl",
+        name: "ProviderHandle",
+        type: { qualType: "unsigned long" },
+        loc: { file: "/workspace/provider/include/api.hpp", line: 2, col: 3 }
+      },
+      {
         id: "provider-function",
         kind: "FunctionDecl",
         name: "provider_api",
@@ -28,6 +35,15 @@ test("extracts declarations and resolves references to provider package ownershi
             name: "provider_api",
             type: { qualType: "int ()" }
           }
+        }, {
+          kind: "TypeRef",
+          loc: { line: 10, col: 8 },
+          decl: {
+            id: "provider-type",
+            kind: "TypedefDecl",
+            name: "ProviderHandle",
+            type: { qualType: "unsigned long" }
+          }
         }]
       }
     ]
@@ -42,12 +58,16 @@ test("extracts declarations and resolves references to provider package ownershi
     ]
   });
 
-  assert.equal(result.summary.declarations, 2);
-  assert.equal(result.summary.references, 1);
-  assert.equal(result.summary.provider_declarations, 1);
-  assert.equal(result.summary.provider_references, 1);
-  assert.equal(result.references[0].target_package, "@scope/provider");
-  assert.equal(result.references[0].target_name, "provider_api");
+  assert.equal(result.summary.declarations, 3);
+  assert.equal(result.summary.references, 2);
+  assert.equal(result.summary.provider_declarations, 2);
+  assert.equal(result.summary.provider_references, 2);
+  assert.deepEqual(
+    result.references.map((item) => item.target_name).sort(),
+    ["ProviderHandle", "provider_api"]
+  );
+  assert.ok(result.references.every((item) => item.target_package === "@scope/provider"));
+  assert.ok(result.references.every((item) => item.file === "/workspace/consumer/src/main.cpp"));
 });
 
 test("ignores implicit declarations and keeps unresolved references explicit", () => {
