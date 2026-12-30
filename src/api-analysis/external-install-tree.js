@@ -35,7 +35,7 @@ function matchesPlatformField(value, current) {
 function manifestSupportsPlatform(manifest, platform) {
   return matchesPlatformField(manifest?.os, platform.os) &&
     matchesPlatformField(manifest?.cpu, platform.cpu) &&
-    matchesPlatformField(manifest?.libc, platform.libc);
+    (platform.libc === null || matchesPlatformField(manifest?.libc, platform.libc));
 }
 
 function normalizePlatform(options) {
