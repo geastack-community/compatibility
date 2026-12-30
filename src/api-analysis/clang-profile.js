@@ -17,13 +17,52 @@ function packagePath(value, cwd, packageRoots) {
 
 function parseCommand(command) {
   const tokens = [];
-  const pattern = /"(?:\\\\.|[^"])*"|'(?:\\\\.|[^'])*'|[^\\s]+/g;
-  for (const match of command.matchAll(pattern)) {
-    const token = match[0];
-    tokens.push(token[0] === '"' || token[0] === "'"
-      ? token.slice(1, -1).replace(/\\\\(["'\\\\])/g, "$1")
-      : token);
+  let token = "";
+  let quote = null;
+  let started = false;
+
+  for (let index = 0; index < command.length; index += 1) {
+    const char = command[index];
+    if (quote === "'") {
+      if (char === "'") quote = null;
+      else token += char;
+      started = true;
+      continue;
+    }
+    if (char === "\\") {
+      const next = command[index + 1];
+      if (next && (quote === '"' ? next === '"' || next === "\\" : /\s|["'\\]/.test(next))) {
+        token += next;
+        index += 1;
+      } else {
+        token += char;
+      }
+      started = true;
+      continue;
+    }
+    if (quote === '"') {
+      if (char === '"') quote = null;
+      else token += char;
+      started = true;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      started = true;
+    } else if (/\s/.test(char)) {
+      if (started) {
+        tokens.push(token);
+        token = "";
+        started = false;
+      }
+    } else {
+      token += char;
+      started = true;
+    }
   }
+
+  if (quote) throw new TypeError("Unterminated quote in compilation database command");
+  if (started) tokens.push(token);
   return tokens;
 }
 
