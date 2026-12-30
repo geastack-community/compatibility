@@ -44,7 +44,7 @@ test("accepts standard and monorepo npm archive roots while rejecting unsafe pat
   assert.equal(validateArchiveEntries("react/\nreact/index.d.ts\n"), 2);
   assert.equal(validateArchiveEntries(
     "package\npackage/package.json\n",
-    "drwxr-xr-x root/root 0 2026-12-30 package\n-rw-r--r-- root/root 10 2026-12-30 package/package.json\n"
+    "drwxr-xr-x root/root 0 2026-12-30 package/\n-rw-r--r-- root/root 10 2026-12-30 package/package.json\n"
   ), 2);
   assert.throws(() => validateArchiveEntries(
     "package\npackage/package.json\n",
