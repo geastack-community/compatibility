@@ -133,3 +133,31 @@ test("enriches sparse reference metadata from its local declaration", () => {
   assert.equal(result.references[0].declaration_kind, "FunctionDecl");
   assert.equal(result.references[0].target_type, "int ()");
 });
+
+
+test("tracks file changes on non-declaration AST nodes before later declarations", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      kind: "CompoundStmt",
+      loc: { file: "/provider/include/api.hpp", line: 1, col: 1 },
+      inner: [{
+        kind: "CXXRecordDecl",
+        name: "ProviderType",
+        loc: { line: 4, col: 1 }
+      }]
+    }]
+  }, {
+    source: "/consumer/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  assert.equal(result.declarations.length, 1);
+  assert.equal(result.declarations[0].file, "/provider/include/api.hpp");
+  assert.equal(result.declarations[0].owner_package, "@scope/provider");
+});
