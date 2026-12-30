@@ -72,8 +72,7 @@ function syntaxOnlyArguments(args) {
 
 function parseDiagnostics(stderr, cwd, source) {
   const records = [];
-  for (const line of stderr.split(/\r?
-/)) {
+  for (const line of stderr.split(/\r?\n/)) {
     const match = /^(.*?):(\d+):(\d+): (fatal error|error|warning|note): (.*)$/.exec(line);
     if (!match) continue;
     records.push({
@@ -87,7 +86,6 @@ function parseDiagnostics(stderr, cwd, source) {
   }
   return records;
 }
-
 function ownerOf(file, packageRoots) {
   return packageRoots.find((item) => item.paths.some((root) => within(root, file)))?.package ?? null;
 }
