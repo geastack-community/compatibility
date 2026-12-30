@@ -178,3 +178,32 @@ test("marks inconsistent signatures for one provider symbol as uncomparable", ()
   current.uncomparable = result.uncomparable;
   assert.equal(compareClangConsumerApiSurfaces(baseline, current).status, "inconclusive");
 });
+
+test("excludes references to declarations owned by the consumer package", () => {
+  const result = buildClangConsumerApiSurface({
+    edges: [{
+      consumer_package: "@scope/consumer",
+      source: "src/internal.cpp",
+      line: 5,
+      provider_package: "@scope/consumer",
+      target_name: "internal_helper",
+      target_kind: "FunctionDecl",
+      target_type: "void ()",
+      target_symbol_key: "mangled:_Z14internal_helperv",
+      resolution: "translation_unit"
+    }, {
+      consumer_package: "@scope/consumer",
+      source: "src/main.cpp",
+      line: 8,
+      provider_package: "@scope/provider",
+      target_name: "external_api",
+      target_kind: "FunctionDecl",
+      target_type: "int ()",
+      target_symbol_key: "mangled:_Z11external_apiv",
+      resolution: "cross_translation_unit"
+    }]
+  });
+  assert.equal(result.entries.length, 1);
+  assert.equal(result.entries[0].name, "external_api");
+  assert.equal(result.unresolved.length, 0);
+});
