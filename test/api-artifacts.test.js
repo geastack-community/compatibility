@@ -1103,3 +1103,36 @@ test("drops failures from an optional subtree rejected by its verified archive",
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("prunes unreachable dependency cycles after a parent version is replaced", async () => {
+  const make = (name, version, extra = {}) => ({
+    ...extra,
+    dist: {
+      tarball: "https://registry.npmjs.org/" + name + "/-/" + name + "-" + version + ".tgz",
+      integrity: "sha512-YWJj"
+    }
+  });
+  const packuments = {
+    "a-parent": { versions: {
+      "1.0.0": make("a-parent", "1.0.0"),
+      "2.0.0": make("a-parent", "2.0.0", { dependencies: { "b-cycle": "1.0.0" } })
+    } },
+    "b-cycle": { versions: { "1.0.0": make("b-cycle", "1.0.0", { dependencies: { "c-cycle": "1.0.0" } }) } },
+    "c-cycle": { versions: { "1.0.0": make("c-cycle", "1.0.0", { dependencies: { "b-cycle": "1.0.0" } }) } },
+    "z-parent": { versions: { "1.0.0": make("z-parent", "1.0.0", { dependencies: { "a-parent": "1.0.0" } }) } }
+  };
+  const result = await resolveExternalPackages({
+    external_dependencies: [
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "a-parent", range: "*", kind: "runtime" } },
+      { from: { package: "root", version: "1.0.0" }, dependency: { name: "z-parent", range: "1.0.0", kind: "runtime" } }
+    ]
+  }, {
+    fetchImpl: async (url) => ({
+      ok: true,
+      json: async () => packuments[decodeURIComponent(new URL(url).pathname.slice(1))]
+    })
+  });
+  assert.equal(result.packages.find((item) => item.package === "a-parent")?.version, "1.0.0");
+  assert.ok(!result.packages.some((item) => item.package === "b-cycle" || item.package === "c-cycle"));
+  assert.deepEqual(result.unresolved, []);
+});
