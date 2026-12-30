@@ -198,6 +198,9 @@ export async function analyzeClangProjects({
       throw new TypeError("Each Clang consumer requires package and compilation_databases");
     }
     if (!selected.has(consumer.package)) {
+      if (consumer.compilation_databases.some((database) => database?.extract_ast === true)) {
+        astIncomplete = true;
+      }
       diagnostics.push({
         code: "CLANG_CONSUMER_NOT_SELECTED",
         severity: "error",
@@ -214,6 +217,9 @@ export async function analyzeClangProjects({
     const artifact = artifactByName.get(consumer.package);
     if (!artifact || artifact.version !== selected.get(consumer.package)) {
       incomplete = true;
+      if (consumer.compilation_databases.some((database) => database?.extract_ast === true)) {
+        astIncomplete = true;
+      }
       translationUnits.push({
         consumer_package: consumer.package,
         status: "not_run",
@@ -246,6 +252,7 @@ export async function analyzeClangProjects({
       }));
       if (database.error) {
         incomplete = true;
+        if (databaseSpec.extract_ast === true) astIncomplete = true;
         translationUnits.push({
           consumer_package: consumer.package,
           compilation_database: databaseSpec.path,
@@ -255,6 +262,9 @@ export async function analyzeClangProjects({
         continue;
       }
       const databaseResults = [];
+      if (databaseSpec.extract_ast === true && database.entries.length === 0) {
+        astIncomplete = true;
+      }
       for (const [index, entry] of database.entries.entries()) {
         if (!entry || typeof entry.file !== "string") {
           throw new TypeError(`Compilation database entry ${index} has no source file`);
@@ -267,6 +277,7 @@ export async function analyzeClangProjects({
         ]);
         if (!within(root, cwd) || !cwdReal || !within(rootReal, cwdReal) ||
           !within(root, source) || !sourceReal || !within(rootReal, sourceReal)) {
+          if (databaseSpec.extract_ast === true) astIncomplete = true;
           diagnostics.push({
             code: "CLANG_SOURCE_OUTSIDE_CONSUMER_ARTIFACT",
             severity: "error",
@@ -432,10 +443,13 @@ export async function analyzeClangProjects({
     translation_units: translationUnits,
     diagnostics,
     ast: astEnabled ? {
-      status: astIncomplete || astTranslationUnits.length !== astExpected ? "partial" : "extracted",
+      status: astIncomplete || astExpected === 0 || astTranslationUnits.length !== astExpected
+        ? "partial"
+        : "extracted",
       translation_units: astTranslationUnits,
       reference_graph: referenceGraph,
       summary: {
+        expected: astExpected,
         translation_units: astTranslationUnits.length,
         extracted: astTranslationUnits.filter((item) => item.status === "extracted").length,
         not_run: astTranslationUnits.filter((item) => item.status === "not_run").length,
