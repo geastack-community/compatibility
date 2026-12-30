@@ -202,3 +202,28 @@ test("extracts AST declarations and references when enabled in the analysis plan
     await rm(input.root, { recursive: true, force: true });
   }
 });
+
+
+test("marks AST extraction partial when the configured output limit is exceeded", async () => {
+  const input = await fixture();
+  input.plan.consumers[0].compilation_databases[0].extract_ast = true;
+  let invocation = 0;
+  try {
+    const result = await analyzeClangProjects({
+      ...input,
+      astMaxBytes: 1024 * 1024,
+      runCommand: async () => {
+        invocation += 1;
+        return invocation === 1
+          ? { code: 0, stdout: "", stderr: "", error: null, timedOut: false }
+          : { code: null, stdout: "", stderr: "", error: null, timedOut: false, outputLimitExceeded: true };
+      }
+    });
+    assert.equal(result.status, "partial");
+    assert.equal(result.ast.status, "partial");
+    assert.equal(result.ast.translation_units[0].status, "not_run");
+    assert.match(result.ast.translation_units[0].reason, /output limit/);
+  } finally {
+    await rm(input.root, { recursive: true, force: true });
+  }
+});
