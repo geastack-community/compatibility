@@ -16,11 +16,13 @@ function locationFile(location) {
   return null;
 }
 
-function sourceLocation(node, fallback, cwd) {
+function sourceLocation(node, fallback, cwd, context) {
   const loc = node.loc ?? node.range?.begin ?? null;
+  if (!loc) return { file: fallback, line: null, column: null, offset: null };
   const file = locationFile(loc);
+  if (file) context.lastFile = isAbsolute(file) ? file : resolve(cwd, file);
   return {
-    file: file ? (isAbsolute(file) ? file : resolve(cwd, file)) : fallback,
+    file: context.lastFile ?? fallback,
     line: loc?.line ?? null,
     column: loc?.col ?? null,
     offset: loc?.offset ?? null
@@ -50,12 +52,13 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
   const declarations = [];
   const references = [];
   const declarationById = new Map();
+  const locationContext = { lastFile: source };
 
   function visit(node) {
     if (!node || typeof node !== "object") return;
     if (typeof node.kind === "string" && DECLARATION_KINDS.has(node.kind) &&
       typeof node.name === "string" && node.name.length > 0 && !node.isImplicit) {
-      const location = sourceLocation(node, source, cwd);
+      const location = sourceLocation(node, source, cwd, locationContext);
       const record = {
         id: typeof node.id === "string" ? node.id : null,
         kind: node.kind,
@@ -73,7 +76,7 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
       if (record.id) declarationById.set(record.id, record);
     }
 
-    const referenced = node.referencedDecl ??
+    const referenced = node.referencedDecl ?? node.decl ??
       (typeof node.referencedMemberDecl === "string"
         ? { id: node.referencedMemberDecl, kind: "MemberDecl", name: null }
         : null);
@@ -97,7 +100,7 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
         for (const child of value) visit(child);
       } else if (value && typeof value === "object") {
         // Do not revisit reference metadata as if it were a declaration subtree.
-        if (value === node.referencedDecl) continue;
+        if (value === node.referencedDecl || value === node.decl) continue;
         visit(value);
       }
     }
