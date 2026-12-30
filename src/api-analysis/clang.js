@@ -53,7 +53,8 @@ function syntaxOnlyArguments(args) {
       output.push(arg);
       continue;
     }
-    if (arg.startsWith("-o") && arg.length > 2) continue;
+    // Keep other -o-prefixed Clang options (for example -objc and -opt-record-file).
+    // -fsyntax-only suppresses object output, so joined -o forms are harmless here.
     if (arg.startsWith("/Fo") && arg.length > 3) continue;
     if (["-c", "-S", "-E", "-M", "-MM", "-MD", "-MMD", "-MP"].includes(arg)) continue;
     if (arg === "-fcolor-diagnostics" || arg === "-fdiagnostics-color") continue;
