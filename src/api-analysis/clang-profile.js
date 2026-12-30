@@ -10,7 +10,7 @@ function packagePath(value, cwd, packageRoots) {
   if (typeof value !== "string" || !value) return value;
   const absolute = isAbsolute(value) ? resolve(value) : resolve(cwd, value);
   const owner = packageRoots.find((item) => within(item.paths[0], absolute));
-  if (!owner) return value.replaceAll("\\", "/");
+  if (!owner) return (isAbsolute(value) ? resolve(value) : absolute).replaceAll("\\", "/");
   const suffix = relative(owner.paths[0], absolute).split(sep).join("/");
   return suffix ? `@${owner.package}/${suffix}` : `@${owner.package}`;
 }
@@ -92,7 +92,7 @@ export function fingerprintCompilationDatabase(entries, { consumerRoot, packageR
     };
   }).sort((a, b) =>
     (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) ||
-    (JSON.stringify(a.arguments) < JSON.stringify(b.arguments) ? -1 : 1)
+    (JSON.stringify(a.arguments) < JSON.stringify(b.arguments) ? -1 : JSON.stringify(a.arguments) > JSON.stringify(b.arguments) ? 1 : 0)
   );
   return createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
 }
