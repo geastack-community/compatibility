@@ -432,7 +432,19 @@ export async function analyzeClangProjects({
     consumer.compilation_databases?.some((database) => database.extract_ast === true)
   );
   const referenceGraph = astEnabled ? buildClangReferenceGraph(astTranslationUnits) : null;
-  const consumerApiSurface = referenceGraph ? buildClangConsumerApiSurface(referenceGraph) : null;
+  const comparisonProfile = {
+    consumers: [...new Set(plan.consumers.map((item) => item.package))].sort(sortText)
+      .map((packageName) => ({ package: packageName, version: selected.get(packageName) ?? null })),
+    compilation_databases: configurations.map((item) => ({
+      consumer_package: item.consumer_package,
+      compilation_database: item.compilation_database,
+      sha256: item.sha256
+    })).sort((a, b) => sortText(a.consumer_package, b.consumer_package) || sortText(a.compilation_database, b.compilation_database)),
+    compiler_override: clangOverride ?? null
+  };
+  const consumerApiSurface = referenceGraph
+    ? buildClangConsumerApiSurface(referenceGraph, { profile: comparisonProfile })
+    : null;
   const status = failed ? "failed" : incomplete || executed === 0 ? "partial" : "static_api_passed";
   return {
     schema_version: 1,
