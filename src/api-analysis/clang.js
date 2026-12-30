@@ -408,6 +408,7 @@ export async function analyzeClangProjects({
         consumer_package: consumer.package,
         compilation_database: databaseSpec.path,
         sha256: database.sha256,
+        compilers: [...new Set(databaseResults.map((item) => item.compiler).filter(Boolean))].sort(sortText),
         translation_units: databaseResults.length
       });
       translationUnits.push(...databaseResults);
@@ -438,7 +439,8 @@ export async function analyzeClangProjects({
     compilation_databases: configurations.map((item) => ({
       consumer_package: item.consumer_package,
       compilation_database: item.compilation_database,
-      sha256: item.sha256
+      sha256: item.sha256,
+      compilers: item.compilers ?? []
     })).sort((a, b) => sortText(a.consumer_package, b.consumer_package) || sortText(a.compilation_database, b.compilation_database)),
     compiler_override: clangOverride ?? null
   };
