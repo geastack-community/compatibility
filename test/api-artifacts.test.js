@@ -1134,3 +1134,61 @@ test("prunes unreachable dependency cycles after a parent version is replaced", 
   assert.ok(!result.packages.some((item) => item.package === "b-cycle" || item.package === "c-cycle"));
   assert.deepEqual(result.unresolved, []);
 });
+
+test("keeps previous artifact generations immutable across reacquisition", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-artifact-generations-"));
+  try {
+    const packageRoot = join(root, "package");
+    const archive = join(root, "package.tgz");
+    const outputBase = join(root, "artifacts");
+    await mkdir(packageRoot);
+    const makeArchive = async (value) => {
+      await writeFile(join(packageRoot, "package.json"), JSON.stringify({
+        name: "generation-package", version: "1.0.0"
+      }));
+      await writeFile(join(packageRoot, "index.js"), "module.exports = " + JSON.stringify(value) + ";\n");
+      await execFile("tar", ["-czf", archive, "-C", root, "package"]);
+      const bytes = await readFile(archive);
+      return {
+        bytes,
+        integrity: "sha512-" + createHash("sha512").update(bytes).digest("base64")
+      };
+    };
+    const first = await makeArchive("first-generation");
+    const firstUrl = "https://registry.npmjs.org/generation-package/-/generation-package-1.0.0.tgz";
+    const firstResult = await acquireSelectedArtifacts({
+      status: "constraints_satisfied",
+      selected: [{
+        package: "generation-package", version: "1.0.0",
+        dist: { tarball: firstUrl, integrity: first.integrity }
+      }]
+    }, {
+      outputDir: outputBase,
+      fetchImpl: async () => ({
+        ok: true, status: 200, url: firstUrl,
+        arrayBuffer: async () => first.bytes.buffer.slice(first.bytes.byteOffset, first.bytes.byteOffset + first.bytes.byteLength)
+      })
+    });
+    const second = await makeArchive("second-generation");
+    const secondResult = await acquireSelectedArtifacts({
+      status: "constraints_satisfied",
+      selected: [{
+        package: "generation-package", version: "1.0.0",
+        dist: { tarball: firstUrl, integrity: second.integrity }
+      }]
+    }, {
+      outputDir: outputBase,
+      fetchImpl: async () => ({
+        ok: true, status: 200, url: firstUrl,
+        arrayBuffer: async () => second.bytes.buffer.slice(second.bytes.byteOffset, second.bytes.byteOffset + second.bytes.byteLength)
+      })
+    });
+    assert.notEqual(firstResult.output_root, secondResult.output_root);
+    assert.equal(await readFile(join(firstResult.output_root, "generation-package", "index.js"), "utf8"),
+      "module.exports = \\"first-generation\\";\\n");
+    assert.equal(await readFile(join(secondResult.output_root, "generation-package", "index.js"), "utf8"),
+      "module.exports = \\"second-generation\\";\\n");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
