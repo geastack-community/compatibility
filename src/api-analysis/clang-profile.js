@@ -70,7 +70,7 @@ function normalizeArgs(entry, cwd, packageRoots) {
   const args = Array.isArray(entry.arguments) && entry.arguments.length
     ? [...entry.arguments]
     : typeof entry.command === "string" && entry.command.trim()
-      ? parseCommand(entry.command)
+      ? parseCompilationCommand(entry.command)
       : null;
   if (!args) throw new TypeError("Compilation database entry requires arguments or command");
 
