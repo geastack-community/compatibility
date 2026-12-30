@@ -4,6 +4,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
 import { extractClangAst } from "./clang-ast.js";
 import { buildClangReferenceGraph } from "./clang-graph.js";
+import { buildClangConsumerApiSurface } from "./clang-api.js";
 
 function within(root, file) {
   const value = relative(resolve(root), resolve(file));
@@ -431,6 +432,7 @@ export async function analyzeClangProjects({
     consumer.compilation_databases?.some((database) => database.extract_ast === true)
   );
   const referenceGraph = astEnabled ? buildClangReferenceGraph(astTranslationUnits) : null;
+  const consumerApiSurface = referenceGraph ? buildClangConsumerApiSurface(referenceGraph) : null;
   const status = failed ? "failed" : incomplete || executed === 0 ? "partial" : "static_api_passed";
   return {
     schema_version: 1,
@@ -448,6 +450,7 @@ export async function analyzeClangProjects({
         : "extracted",
       translation_units: astTranslationUnits,
       reference_graph: referenceGraph,
+      consumer_required_api: consumerApiSurface,
       summary: {
         expected: astExpected,
         translation_units: astTranslationUnits.length,
