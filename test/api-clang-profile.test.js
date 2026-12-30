@@ -80,6 +80,28 @@ test("does not depend on compilation database entry ordering", () => {
   assert.equal(fingerprint(reversed), fingerprint(ordered));
 });
 
+test("normalizes paths under secondary package artifact roots", () => {
+  const make = (root) => {
+    const value = database(root);
+    const generated = join(root, "generated-provider-artifacts");
+    value.entries[0].arguments.push("-I", join(generated, "include"));
+    return {
+      ...value,
+      packageRoots: [
+        { package: "@geastack/host", paths: [value.consumer] },
+        { package: "@geastack/core", paths: [value.provider, generated] }
+      ]
+    };
+  };
+  const first = make("/tmp/acquisition-secondary-one");
+  const second = make("/var/tmp/acquisition-secondary-two");
+  const getFingerprint = (value) => fingerprintCompilationDatabase(value.entries, {
+    consumerRoot: value.consumer,
+    packageRoots: value.packageRoots
+  });
+  assert.equal(getFingerprint(first), getFingerprint(second));
+});
+
 test("normalizes package-local framework and module paths", () => {
   const make = (root) => {
     const value = database(root);
