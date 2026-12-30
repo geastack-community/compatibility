@@ -24,8 +24,9 @@ export function buildClangConsumerApiSurface(referenceGraph) {
 
   const requirements = new Map();
   const unresolved = [];
+  const uncomparable = [];
   for (const edge of referenceGraph.edges) {
-    if (!edge.provider_package || !edge.target_symbol_key ||
+    if (!edge.provider_package ||
       !["translation_unit", "cross_translation_unit"].includes(edge.resolution)) {
       unresolved.push({
         consumer_package: edge.consumer_package,
@@ -34,6 +35,17 @@ export function buildClangConsumerApiSurface(referenceGraph) {
         target_name: edge.target_name,
         target_symbol_key: edge.target_symbol_key ?? null,
         resolution: edge.resolution
+      });
+      continue;
+    }
+    if (!edge.target_symbol_key) {
+      uncomparable.push({
+        consumer_package: edge.consumer_package,
+        provider_package: edge.provider_package,
+        source: edge.source,
+        line: edge.line,
+        target_name: edge.target_name,
+        reason: "No stable Clang symbol identity is available"
       });
       continue;
     }
@@ -71,11 +83,13 @@ export function buildClangConsumerApiSurface(referenceGraph) {
     kind: "consumer_required_api",
     entries,
     unresolved,
+    uncomparable,
     summary: {
       required_symbols: entries.length,
       provider_packages: new Set(entries.map((item) => item.provider_package)).size,
       consumers: new Set(entries.flatMap((item) => item.consumers.map((consumer) => consumer.package))).size,
-      unresolved_references: unresolved.length
+      unresolved_references: unresolved.length,
+      uncomparable_references: uncomparable.length
     }
   };
 }
