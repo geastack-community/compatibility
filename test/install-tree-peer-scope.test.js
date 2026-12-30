@@ -1209,3 +1209,79 @@ test("resolves runtime dependencies introduced by an installed peer provider", a
   assert.equal(helperEdge.dependency.kind, "runtime");
   assert.equal(helperEdge.target_install_path, helper.install_path);
 });
+
+
+test("npm reuses an already installed provider for an optional peer", async () => {
+  const root = await mkdtemp(join(tmpdir(), "geastack-npm-optional-peer-present-"));
+  const packageDir = join(root, "packages");
+  const tarballsDir = join(root, "tarballs");
+  const installDir = join(root, "consumer");
+  await mkdir(packageDir, { recursive: true });
+  await mkdir(tarballsDir, { recursive: true });
+  await mkdir(installDir, { recursive: true });
+
+  try {
+    const optionalPeerDir = join(packageDir, "optional-peer");
+    await mkdir(optionalPeerDir, { recursive: true });
+    await writeFile(join(optionalPeerDir, "package.json"), JSON.stringify({
+      name: "optional-peer",
+      version: "1.4.0",
+      main: "index.js"
+    }, null, 2));
+    await writeFile(join(optionalPeerDir, "index.js"), "module.exports = 'optional-peer-1.4.0';");
+
+    const pluginDir = join(packageDir, "plugin");
+    await mkdir(pluginDir, { recursive: true });
+    await writeFile(join(pluginDir, "package.json"), JSON.stringify({
+      name: "plugin",
+      version: "1.0.0",
+      main: "index.js",
+      peerDependencies: { "optional-peer": "^1.0.0" },
+      peerDependenciesMeta: { "optional-peer": { optional: true } }
+    }, null, 2));
+    await writeFile(join(pluginDir, "index.js"), "module.exports = require('optional-peer');");
+
+    const pack = async (cwd) => {
+      const packed = await execFile("npm", [
+        "pack", "--json", "--pack-destination", tarballsDir
+      ], {
+        cwd,
+        timeout: 120_000,
+        maxBuffer: 8 * 1024 * 1024,
+        env: { ...process.env, npm_config_update_notifier: "false" }
+      });
+      return join(tarballsDir, JSON.parse(packed.stdout)[0].filename);
+    };
+    const optionalPeerTarball = await pack(optionalPeerDir);
+    const pluginTarball = await pack(pluginDir);
+
+    await writeFile(join(installDir, "package.json"), JSON.stringify({
+      name: "npm-optional-peer-present-fixture",
+      version: "1.0.0",
+      private: true,
+      dependencies: {
+        plugin: "file:" + pluginTarball,
+        "optional-peer": "file:" + optionalPeerTarball
+      }
+    }, null, 2));
+
+    await execFile("npm", [
+      "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
+      "--package-lock=false"
+    ], {
+      cwd: installDir,
+      timeout: 120_000,
+      maxBuffer: 8 * 1024 * 1024,
+      env: { ...process.env, npm_config_update_notifier: "false" }
+    });
+
+    const pluginEntry = join(installDir, "node_modules/plugin/index.js");
+    const pluginRequire = createRequire(pluginEntry);
+    assert.equal(pluginRequire("plugin"), "optional-peer-1.4.0");
+    assert.equal(pluginRequire.resolve("optional-peer"), join(
+      installDir, "node_modules/optional-peer/index.js"
+    ));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
