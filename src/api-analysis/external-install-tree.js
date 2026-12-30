@@ -361,9 +361,8 @@ export async function resolveExternalInstallTree(solution, options = {}) {
             kind: "peer",
             optional: instance.peer_dependencies_meta?.[childName]?.optional === true
           }, {
-              package: instance.package, version: instance.version
-            });
-          }
+            package: instance.package, version: instance.version
+          });
         }
       } catch (error) {
         for (const peerRequest of requests) {
