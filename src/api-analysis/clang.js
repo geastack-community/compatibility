@@ -1,11 +1,25 @@
 import { createHash } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
 
 function within(root, file) {
   const value = relative(resolve(root), resolve(file));
   return value === "" || (value !== ".." && !value.startsWith(`..${sep}`) && !isAbsolute(value));
+}
+
+async function realpathNearestExisting(path) {
+  let current = resolve(path);
+  while (true) {
+    try {
+      return await realpath(current);
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+      const parent = dirname(current);
+      if (parent === current) return null;
+      current = parent;
+    }
+  }
 }
 
 function sortText(a, b) {
@@ -200,14 +214,14 @@ export async function analyzeClangProjects({
       if (!within(root, databasePath) || !within(root, directory)) {
         throw new Error("Compilation database path and directory must remain inside the consumer artifact");
       }
-      const [databaseReal, directoryReal] = await Promise.all([
-        realpath(databasePath).catch(() => null),
+      const [databaseAnchor, directoryReal] = await Promise.all([
+        realpathNearestExisting(databasePath),
         realpath(directory).catch(() => null)
       ]);
-      if (!databaseReal || !directoryReal || !within(rootReal, databaseReal) || !within(rootReal, directoryReal)) {
+      if (!databaseAnchor || !directoryReal || !within(rootReal, databaseAnchor) || !within(rootReal, directoryReal)) {
         throw new Error("Compilation database and working directory must resolve inside the consumer artifact");
       }
-      const database = await readCompilationDatabase(databaseReal).catch((error) => ({
+      const database = await readCompilationDatabase(databasePath).catch((error) => ({
         error: error.message
       }));
       if (database.error) {
