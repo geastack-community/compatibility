@@ -271,3 +271,43 @@ The local rerun is required to confirm whether the engine's TS2717 and DOM-relat
 npm run acquire-artifacts -- --solution <file> --output <directory>
 npm run analyze-api -- --solution <file> --artifacts <file> --plan <file> --output <file>
 ~~~
+
+
+### Clang C/C++ frontend
+
+The initial Clang frontend is available through:
+
+```sh
+npm run analyze-clang -- \
+  --solution data/solutions/latest-engine.json \
+  --artifacts data/artifacts/latest-engine.json \
+  --plan config/clang-analysis.json \
+  --output data/api-analysis/clang-latest.json
+```
+
+The plan uses paths relative to each selected consumer artifact. Each configured compilation database entry must resolve its working directory and source file inside that artifact. The frontend prefers the `arguments` array from `compile_commands.json`; it accepts the `command` string as a fallback. It retains the compiler arguments, target, language standard, include paths, macros, forced includes, and other semantic flags while removing output/dependency-generation switches and adding `-fsyntax-only`. The compiler executable recorded in the compilation database is used unless `--clang` or a per-database `compiler` override is supplied.
+
+Example plan:
+
+```json
+{
+  "schema_version": 1,
+  "consumers": [
+    {
+      "package": "@geastack/engine",
+      "compilation_databases": [
+        {
+          "path": "build/compile_commands.json",
+          "directory": "."
+        }
+      ]
+    }
+  ]
+}
+```
+
+A database must be generated for the exact source tree and target profile being analyzed. Do not reuse a compilation database generated from another checkout or build configuration. The frontend currently performs syntax/semantic compilation of configured translation units; it does not yet extract a complete symbol-reference graph or prove package ownership for every transitive system header. Compiler diagnostics are normalized into the common finding shape, and missing databases, missing source files, unavailable compilers, or timeouts remain `not_run`/partial rather than being treated as success. A nonzero compiler exit is a failed check.
+
+Use `--clang` to select a Clang-compatible compiler executable and `--timeout-ms` to set the per-translation-unit timeout. The compiler must support the flags emitted by the configured build system. MSVC-specific command lines may require a clang-cl profile; the frontend does not silently translate arbitrary compiler flags.
+
+The starter `config/clang-analysis.json` intentionally has no consumers configured. Add a consumer only after its exact source artifact and reproducible compilation database are available. An empty plan cannot produce a passing result.
