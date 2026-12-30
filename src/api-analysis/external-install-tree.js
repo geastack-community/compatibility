@@ -311,6 +311,23 @@ export async function resolveExternalInstallTree(solution, options = {}) {
         }
 
         const manifest = metadata.versions[version];
+        const repeatedAncestor = [...instances.values()].find((candidate) =>
+          candidate.package === name &&
+          candidate.version === version &&
+          request.parent_install_path.startsWith(candidate.install_path + "/")
+        );
+        if (repeatedAncestor) {
+          for (const failedRequest of requests) {
+            unresolved.push({
+              package: name,
+              status: "repeating_dependency_cycle",
+              version,
+              ancestor_install_path: repeatedAncestor.install_path,
+              from: failedRequest.source
+            });
+          }
+          continue;
+        }
         const instance = {
           instance_id: makeInstanceId(installPath, name, version),
           package: name,
