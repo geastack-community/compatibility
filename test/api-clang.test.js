@@ -107,13 +107,15 @@ test("does not execute source files outside the selected consumer artifact", asy
   }
 });
 
-test("reports missing compilation databases as not_run rather than a pass", async () => {
+test("reports missing compilation databases as not_run and incomplete AST coverage", async () => {
   const input = await fixture();
   input.plan.consumers[0].compilation_databases[0].path = "missing/compile_commands.json";
+  input.plan.consumers[0].compilation_databases[0].extract_ast = true;
   try {
     const result = await analyzeClangProjects(input);
     assert.equal(result.status, "partial");
     assert.equal(result.translation_units[0].status, "not_run");
+    assert.equal(result.ast.status, "partial");
   } finally {
     await rm(input.root, { recursive: true, force: true });
   }
