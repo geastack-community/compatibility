@@ -342,10 +342,13 @@ export async function analyzeClangProjects({
             compiler,
             [...syntaxOnlyArguments(args), "-Xclang", "-ast-dump=json"],
             cwd,
-            timeoutMs
+            timeoutMs,
+            astMaxBytes
           );
           let extracted = null;
-          let astError = astRun.error ?? (astRun.timedOut
+          let astError = astRun.outputLimitExceeded
+            ? `AST dump exceeded output limit of ${astMaxBytes} bytes`
+            : astRun.error ?? (astRun.timedOut
             ? `AST dump exceeded timeout of ${timeoutMs}ms`
             : astRun.code !== 0 ? `AST dump compiler exited with code ${astRun.code}` : null);
           if (!astError) {
