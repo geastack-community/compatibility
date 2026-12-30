@@ -85,20 +85,52 @@ function removeConstraintsFromParent(constraints, parent, version) {
   return orphaned;
 }
 
-function pruneOrphanedPackages(names, constraints, selected, unresolved, skipped, pending) {
-  const queue = [...names];
-  const visited = new Set();
+function pruneOrphanedPackages(names, constraints, selected, unresolved, skipped, pending, internal) {
+  const isRootConstraint = (item) =>
+    item.from.package === "<root>" ||
+    internal.get(item.from.package) === item.from.version ||
+    !selected.has(item.from.package);
+  const queue = [];
+  for (const [name, items] of constraints) {
+    if (items.some(isRootConstraint)) queue.push(name);
+  }
+
+  const reachable = new Set();
   while (queue.length > 0) {
     const name = queue.shift();
-    if (visited.has(name) || constraints.has(name)) continue;
-    visited.add(name);
+    if (reachable.has(name)) continue;
+    reachable.add(name);
+    const record = selected.get(name);
+    if (!record) continue;
+    for (const [child] of childDependencies(record)) {
+      const childConstraints = constraints.get(child) ?? [];
+      if (childConstraints.some((item) =>
+        item.from.package === name && item.from.version === record.version
+      )) {
+        queue.push(child);
+      }
+    }
+  }
+
+  for (const name of selected.keys()) {
+    if (reachable.has(name)) continue;
+    selected.delete(name);
     pending.delete(name);
     unresolved.delete(name);
     skipped.delete(name);
-    const record = selected.get(name);
-    if (!record) continue;
-    selected.delete(name);
-    queue.push(...removeConstraintsFromParent(constraints, name, record.version));
+  }
+  for (const [name, items] of constraints) {
+    const remaining = items.filter((item) =>
+      isRootConstraint(item) || reachable.has(item.from.package)
+    );
+    if (remaining.length === 0) {
+      constraints.delete(name);
+      pending.delete(name);
+      unresolved.delete(name);
+      skipped.delete(name);
+    } else {
+      constraints.set(name, remaining);
+    }
   }
 }
 
@@ -210,7 +242,7 @@ export async function resolveExternalPackages(solution, options = {}) {
             for (const child of affected) {
               if (constraints.has(child)) pending.add(child);
             }
-            pruneOrphanedPackages(affected, constraints, selected, unresolved, skipped, pending);
+            pruneOrphanedPackages(affected, constraints, selected, unresolved, skipped, pending, internal);
             for (const [child, issue] of unresolved) {
               if (issue.status === "selected_internal_version_conflict" &&
                 issue.from?.package === name && issue.from?.version === existing.version) {
