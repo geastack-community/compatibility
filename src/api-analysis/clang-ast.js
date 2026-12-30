@@ -65,6 +65,7 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
         name: node.name,
         type: node.type?.qualType ?? null,
         mangled_name: node.mangledName ?? null,
+        symbol_key: typeof node.mangledName === "string" ? `mangled:${node.mangledName}` : null,
         storage_class: node.storageClass ?? null,
         access: node.access ?? null,
         file: location.file,
@@ -88,6 +89,9 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
         declaration_id: referenced.id ?? null,
         declaration_kind: referenced.kind ?? null,
         declaration_type: referenced.type?.qualType ?? null,
+        target_symbol_key: typeof referenced.mangledName === "string"
+          ? `mangled:${referenced.mangledName}`
+          : null,
         target_package: null,
         file: location.file,
         line: location.line,
