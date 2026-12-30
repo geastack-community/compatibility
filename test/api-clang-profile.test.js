@@ -60,7 +60,7 @@ test("fingerprints command-form compilation database entries", () => {
     '"' + join(value.provider, "include") + '"',
     '"' + join(value.consumer, "src", "main.cpp") + '"'
   ].join(" ");
-  assert.equal(typeof fingerprint(value), "string");
+  assert.equal(fingerprint(value), fingerprint(database(root)));
 });
 
 test("rejects malformed compilation database entries", () => {
@@ -68,4 +68,16 @@ test("rejects malformed compilation database entries", () => {
     () => fingerprintCompilationDatabase([{}], { consumerRoot: "/tmp/consumer" }),
     /source file/
   );
+});
+
+test("does not depend on compilation database entry ordering", () => {
+  const value = database("/tmp/acquisition-order");
+  const second = {
+    directory: value.consumer,
+    file: join(value.consumer, "src", "other.cpp"),
+    arguments: ["/usr/bin/clang++", "-std=c++20", "src/other.cpp"]
+  };
+  const reversed = { ...value, entries: [second, ...value.entries] };
+  const ordered = { ...value, entries: [...value.entries, second] };
+  assert.equal(fingerprint(reversed), fingerprint(ordered));
 });
