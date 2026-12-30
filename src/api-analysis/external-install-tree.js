@@ -475,8 +475,8 @@ export async function acquireExternalInstallTreeArtifacts(solution, options = {}
         await mkdir(extracted);
         await writeFile(archive, bytes, { flag: "wx" });
         const listed = await execFile("tar", ["-tzf", archive], { maxBuffer: 16 *  1024 * 1024 });
-        validateArchiveEntries(listed.stdout);
         const verbose = await execFile("tar", ["-tvzf", archive], { maxBuffer: 16 * 1024 * 1024 });
+        validateArchiveEntries(listed.stdout, verbose.stdout);
         for (const line of verbose.stdout.split(/\r?\n/).filter(Boolean)) {
           if (line[0] !== "-" && line[0] !== "d") {
             throw new Error("Unsupported link or special file in npm tarball: " + line);
