@@ -15,7 +15,7 @@ function packagePath(value, cwd, packageRoots) {
   return suffix ? `@${owner.package}/${suffix}` : `@${owner.package}`;
 }
 
-function parseCommand(command) {
+export function parseCompilationCommand(command) {
   const tokens = [];
   let token = "";
   let quote = null;
