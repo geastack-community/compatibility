@@ -119,7 +119,11 @@ async function acquireArtifacts() {
   console.log(`Verified external packages: ${result.external_install_tree_packages?.length ?? result.external_packages?.length ?? 0}`);
   console.log(`External host platform: ${JSON.stringify(result.external_platform ?? null)}`);
   console.log(`Skipped platform-specific optional packages: ${result.external_skipped?.length ?? 0}`);
-  console.log(`Unresolved external packages: ${result.external_unresolved?.length ?? 0}`);
+  const unresolvedExternal = result.external_unresolved ?? [];
+  console.log(`Unresolved external packages: ${unresolvedExternal.length}`);
+  for (const item of unresolvedExternal) {
+    console.error(`  ${item.package ?? "<unknown>"}: ${item.status ?? "unresolved"}${item.message ? " — " + item.message : ""}`);
+  }
   console.log(`Artifact root: ${result.output_root}`);
   console.log(`Artifact manifest: ${manifestPath}`);
 }
