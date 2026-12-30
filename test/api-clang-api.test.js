@@ -141,3 +141,40 @@ test("marks comparisons inconclusive when references are unresolved or uncompara
   assert.equal(result.status, "inconclusive");
   assert.match(result.reason, /Unresolved or uncomparable/);
 });
+
+test("marks inconsistent signatures for one provider symbol as uncomparable", () => {
+  const symbol = "mangled:_Z6renderi";
+  const result = buildClangConsumerApiSurface({
+    edges: [{
+      consumer_package: "@scope/consumer",
+      source: "src/first.cpp",
+      line: 4,
+      provider_package: "@scope/provider",
+      target_name: "render",
+      target_kind: "FunctionDecl",
+      target_type: "int (int)",
+      target_symbol_key: symbol,
+      resolution: "translation_unit"
+    }, {
+      consumer_package: "@scope/consumer",
+      source: "src/second.cpp",
+      line: 7,
+      provider_package: "@scope/provider",
+      target_name: "render",
+      target_kind: "FunctionDecl",
+      target_type: "long (int)",
+      target_symbol_key: symbol,
+      resolution: "translation_unit"
+    }]
+  });
+
+  assert.equal(result.entries.length, 1);
+  assert.equal(result.summary.required_symbols, 1);
+  assert.equal(result.summary.uncomparable_references, 1);
+  assert.match(result.uncomparable[0].reason, /Conflicting signatures/);
+
+  const baseline = surface(result.entries);
+  const current = surface(result.entries);
+  current.uncomparable = result.uncomparable;
+  assert.equal(compareClangConsumerApiSurfaces(baseline, current).status, "inconclusive");
+});
