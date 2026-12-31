@@ -87,6 +87,7 @@ export function buildClangReferenceGraph(astTranslationUnits = []) {
     let targetPackage = reference.target_package ?? null;
     let targetName = reference.target_name ?? reference.name ?? null;
     let targetType = reference.target_type ?? reference.declaration_type ?? null;
+    let targetKind = reference.declaration_kind ?? null;
     let resolution = targetPackage ? "translation_unit" : "unresolved";
     let candidates = [];
 
@@ -104,6 +105,7 @@ export function buildClangReferenceGraph(astTranslationUnits = []) {
         const target = candidates.find((item) => item.owner_package === targetPackage);
         targetName = target?.name ?? targetName;
         targetType = target?.type ?? targetType;
+        targetKind = target?.kind ?? targetKind;
         resolution = "cross_translation_unit";
       } else if (candidates.length > 0 &&
         (owners.length > 1 || variants.size > 1 || candidates.some((item) => !item.owner_package))) {
@@ -119,7 +121,7 @@ export function buildClangReferenceGraph(astTranslationUnits = []) {
       column: reference.column,
       reference_kind: reference.kind,
       target_name: targetName,
-      target_kind: reference.declaration_kind ?? null,
+      target_kind: targetKind,
       target_type: targetType,
       target_symbol_key: reference.target_symbol_key ?? null,
       provider_package: targetPackage,
