@@ -28,6 +28,7 @@ test("extracts declarations and resolves references to provider package ownershi
         loc: { file: "/workspace/consumer/src/main.cpp", line: 8, col: 1 },
         inner: [{
           kind: "CallExpr",
+          type: { qualType: "int" },
           loc: { file: "/workspace/consumer/src/main.cpp", line: 9, col: 10 },
           referencedDecl: {
             id: "provider-function",
@@ -70,6 +71,7 @@ test("extracts declarations and resolves references to provider package ownershi
   assert.ok(result.references.every((item) => item.target_package === "@scope/provider"));
   assert.equal(result.references.find((item) => item.target_name === "provider_api").target_symbol_key,
     "mangled:_Z12provider_apiv");
+  assert.equal(result.references.find((item) => item.target_name === "provider_api").target_type, "int ()");
   assert.ok(result.references.every((item) => item.file === "/workspace/consumer/src/main.cpp"));
 });
 
