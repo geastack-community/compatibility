@@ -285,3 +285,48 @@ test("extracts class and variable template specialization declarations", () => {
     ["Box<T *>", "Box<int>", "const T *", "const int"]
   );
 });
+
+
+test("resolves UsingShadowDecl targets to the canonical provider declaration", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      id: "provider-method",
+      kind: "CXXMethodDecl",
+      name: "render",
+      mangledName: "_ZN8Provider6renderEv",
+      type: { qualType: "void ()" },
+      loc: { file: "/provider/include/api.hpp", line: 7, col: 3 }
+    }, {
+      kind: "UsingDecl",
+      name: "Provider::render",
+      loc: { file: "/consumer/include/bridge.hpp", line: 2, col: 1 },
+      inner: [{
+        id: "using-shadow-render",
+        kind: "UsingShadowDecl",
+        name: "render",
+        target: {
+          id: "provider-method",
+          kind: "CXXMethodDecl",
+          name: "render"
+        },
+        loc: { line: 2, col: 18 }
+      }]
+    }]
+  }, {
+    source: "/consumer/src/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  assert.equal(result.references.length, 1);
+  assert.equal(result.references[0].kind, "UsingShadowDecl");
+  assert.equal(result.references[0].target_package, "@scope/provider");
+  assert.equal(result.references[0].target_name, "render");
+  assert.equal(result.references[0].declaration_kind, "CXXMethodDecl");
+  assert.equal(result.references[0].target_symbol_key, "mangled:_ZN8Provider6renderEv");
+});
