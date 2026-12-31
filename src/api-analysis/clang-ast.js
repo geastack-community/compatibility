@@ -63,13 +63,16 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
   const declarationById = new Map();
   const locationContext = { lastFile: source };
 
-  function containsConceptReference(node) {
+  function containsConceptReference(node, isRoot = true) {
     if (!node || typeof node !== "object") return false;
+    // A nested specialization owns its own concept identity. Do not let a
+    // reference belonging to that nested expression resolve its parent.
+    if (!isRoot && node.kind === "ConceptSpecializationExpr") return false;
     if (node.kind === "ConceptReference") return true;
     return Object.values(node).some((value) =>
       Array.isArray(value)
-        ? value.some(containsConceptReference)
-        : value && typeof value === "object" && containsConceptReference(value)
+        ? value.some((child) => containsConceptReference(child, false))
+        : value && typeof value === "object" && containsConceptReference(value, false)
     );
   }
 
