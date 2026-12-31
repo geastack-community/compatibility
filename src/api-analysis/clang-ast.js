@@ -90,7 +90,14 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
       if (record.id) declarationById.set(record.id, record);
     }
 
+    // UsingShadowDecl is Clang's semantic bridge for a name introduced by
+    // a using-declaration. Its target is the canonical declaration being
+    // exposed; treating it as a reference preserves provider attribution
+    // without inventing a separate API symbol for the alias.
     const referenced = node.referencedDecl ?? node.decl ??
+      (node.kind === "UsingShadowDecl" && node.target && typeof node.target === "object"
+        ? node.target
+        : null) ??
       (typeof node.referencedMemberDecl === "string"
         ? { id: node.referencedMemberDecl, kind: "MemberDecl", name: null }
         : null);
@@ -116,7 +123,8 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
         for (const child of value) visit(child);
       } else if (value && typeof value === "object") {
         // Do not revisit reference metadata as if it were a declaration subtree.
-        if (value === node.referencedDecl || value === node.decl) continue;
+        if (value === node.referencedDecl || value === node.decl ||
+          (node.kind === "UsingShadowDecl" && value === node.target)) continue;
         visit(value);
       }
     }
