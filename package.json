@@ -12,9 +12,11 @@
     "solve": "node src/cli.js solve",
     "acquire-artifacts": "node src/cli.js acquire-artifacts",
     "analyze-api": "node src/cli.js analyze-api",
+    "analyze-clang": "node src/cli.js analyze-clang",
     "validate-builds": "node src/cli.js validate-builds",
     "validate-integration": "node src/cli.js validate-integration",
-    "validate-source-builds": "node src/cli.js validate-source-builds"
+    "validate-source-builds": "node src/cli.js validate-source-builds",
+    "compare-clang-api": "node src/cli.js compare-clang-api"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

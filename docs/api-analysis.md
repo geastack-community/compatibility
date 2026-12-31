@@ -83,7 +83,20 @@ Use Clang semantic analysis with the real compilation context.
 - Analyze actual consumer translation units, including the headers they include.
 - Resolve included files to the selected provider package artifact and record the owning package.
 - Use Clang AST/source locations for semantic references and diagnostics.
+- Treat `UsingShadowDecl` as a reference to its canonical `target` declaration; do not inventory the using-alias itself as an independent provider symbol.
+- Record C++ base-class specifiers as inheritance dependencies, including access and virtual-inheritance metadata. Do not attribute a base type to a provider by its printed type name alone; without a stable declaration identity it remains unresolved.
+- Follow semantic declaration references nested inside Clang `TemplateArgument` type nodes (for example, a `RecordType` nested under a `PointerType`) and preserve the referenced type node's printed type. This captures provider type arguments when Clang exposes a declaration ID; do not infer ownership from the outer specialization's printed type when no declaration identity is present.
+- Resolve Clang `ConceptReference` nodes through their declaration ID to the corresponding `ConceptDecl`. This captures named concepts used in template constraints when the AST dump includes the reference node. Function-template calls continue to resolve through their instantiated `FunctionDecl` references and stable mangled identities; do not synthesize a specialization identity from its display name or printed type. Clang's JSON traversal may instead emit only a `ConceptSpecializationExpr` and its implicit specialization declaration, without the named concept's declaration ID. In that shape, retain an unresolved reference so the consumer API comparison cannot silently pass. The same conservative handling applies to constrained template parameters and trailing requires-clauses; do not infer the concept owner from the constraint's boolean type, source spelling, or template arguments.
+- Traverse the requirement subtrees of `RequiresExpr` explicitly: type requirements, simple requirements, compound requirements (including immediately declared return-type constraints), and nested requirements. Resolve declaration-backed type nodes and expression references within those subtrees using their declaration IDs. A requirement's printed source text or satisfaction flag is not a substitute for semantic references; if Clang does not emit a declaration identity, leave ownership unresolved rather than inferring it.
 - Treat conditional-compilation branches as distinct target/configuration contexts; do not assume one build covers all macros or platforms.
+- Resolve cross-translation-unit references only through stable Clang mangled identities. Do not infer template-specialization or overload identity from a name and printed type alone; references without a stable identity remain unresolved or uncomparable.
+- Check all declarations sharing a mangled identity for ownership and signature conflicts, including references already resolved by a local AST declaration ID. A conflicting declaration in another translation unit makes the reference ambiguous rather than allowing the local resolution to hide the conflict.
+
+#### GeaStack integration candidate and current blocker
+
+The first concrete native package pair is `@geastack/core` consuming `@geastack/host`'s C++ interfaces. In the public `geastack/core` repository, the host package ships implementation files under `packages/host/host/` and headers under `packages/host/include/`; its package manifest declares `@geastack/core` as a dependency. The repository's `packages/core/test/run-rtc-tests.sh` exercises these interfaces with C++20 and the host/core include directories, and defaults `CXX` to `clang++`.
+
+That test driver invokes the compiler directly rather than producing a `compile_commands.json`. It also lives in the source repository: `packages/core/test/` is not part of the published `@geastack/core` package file set. Therefore it must not be presented as an artifact-contained consumer or copied into an artifact without provenance. A real integration run needs an explicit source-checkout identity (repository, commit, package subdirectory and manifest version), a captured compilation database, filtering to consumer-owned translation units, and include-path remapping so provider headers resolve from the exact acquired npm artifact rather than an unrelated working-tree copy. Until that source-checkout provenance path exists, the starter Clang plan remains empty rather than claiming an artifact-backed result.
 
 A translation unit that compiles against the selected provider headers is evidence that the references in that translation unit are source-compatible under that exact context. It does not establish ABI or link compatibility. Missing compile commands, unsupported compiler flags, or unavailable target toolchains produce `not_run` or `partial`, not a pass.
 
@@ -271,3 +284,56 @@ The local rerun is required to confirm whether the engine's TS2717 and DOM-relat
 npm run acquire-artifacts -- --solution <file> --output <directory>
 npm run analyze-api -- --solution <file> --artifacts <file> --plan <file> --output <file>
 ~~~
+
+
+### Clang C/C++ frontend
+
+The initial Clang frontend is available through:
+
+```sh
+npm run analyze-clang -- \
+  --solution data/solutions/latest-engine.json \
+  --artifacts data/artifacts/latest-engine.json \
+  --plan config/clang-analysis.json \
+  --output data/api-analysis/clang-latest.json
+```
+
+The plan uses paths relative to each selected consumer artifact. Each configured compilation database, working directory, and source file must resolve inside that artifact after symlink resolution; lexical path checks alone are not sufficient. The frontend prefers the `arguments` array from `compile_commands.json`; it accepts the `command` string as a fallback. It retains the compiler arguments, target, language standard, include paths, macros, forced includes, and other semantic flags while removing output/dependency-generation switches and adding `-fsyntax-only`. The compiler executable recorded in the compilation database is used unless `--clang` or a per-database `compiler` override is supplied.
+
+Example plan:
+
+```json
+{
+  "schema_version": 1,
+  "consumers": [
+    {
+      "package": "@geastack/engine",
+      "compilation_databases": [
+        {
+          "path": "build/compile_commands.json",
+          "directory": "."
+        }
+      ]
+    }
+  ]
+}
+```
+
+A database must be generated for the exact source tree and target profile being analyzed. Do not reuse a compilation database generated from another checkout or build configuration. The frontend performs syntax/semantic compilation of configured translation units. Set `extract_ast: true` on a compilation-database entry to run a second Clang invocation with `-Xclang -ast-dump=json`; the result contains a conservative declaration inventory and references whose target declarations Clang exposes in the same translation unit. Provider ownership is assigned only when a declaration location falls under a selected package artifact root. References whose target cannot be mapped remain explicitly unresolved. The analyzer merges extracted translation units into a conservative reference graph. Cross-translation-unit edges are resolved only when Clang provides a stable mangled symbol identity; same-translation-unit declaration IDs are used for local resolution. Unmangled references remain unresolved rather than being guessed from names or types, and conflicting provider ownership is marked ambiguous. The graph feeds a `consumer_required_api` inventory: this records only provider symbols actually referenced by the analyzed consumers, their observed Clang declaration kind/type, and the consumer locations. If separate translation units report conflicting signatures for the same provider symbol, the inventory retains the first observed signature only as provisional evidence and marks the conflicting observation `uncomparable`; the comparison therefore cannot report a clean compatibility result. It is not the provider's complete public API and does not classify declarations as public or private. The exported `compareClangConsumerApiSurfaces(previous, current)` helper compares inventories from equivalent consumer/target profiles and reports removed symbols, changed observed signatures, and additions. It requires a prior inventory as a baseline; a single run cannot establish API compatibility against an earlier provider version. References that resolve to a provider but lack a stable symbol identity are listed as `uncomparable`, not falsely marked unresolved. This comparison is source/API evidence only, not an ABI or link compatibility verdict. Compiler diagnostics are normalized into the common finding shape, and missing databases, missing source files, unavailable compilers, AST parse failures, or timeouts remain `not_run`/partial rather than being treated as success. A nonzero compiler exit is a failed check.
+
+Use `--clang` to select a Clang-compatible compiler executable and `--timeout-ms` to set the per-invocation timeout. AST extraction is opt-in because it performs a second compiler invocation and may produce large output. The compiler must support the flags emitted by the configured build system. MSVC-specific command lines may require a clang-cl profile; the frontend does not silently translate arbitrary compiler flags.
+
+The AST report also embeds a comparison profile in its `consumer_required_api` inventory. It records the selected consumer package versions, normalized compilation-database fingerprints, the compiler executables recorded by those databases, and any explicit compiler override. The raw database SHA-256 is still retained separately in the report. The profile fingerprint rewrites paths inside selected package artifacts to package-relative identities, so a fresh immutable artifact-acquisition directory does not by itself make an otherwise identical build profile incomparable; external toolchain and SDK paths remain part of the identity. The compiler executable path is recorded, but its version is not probed; use the same compiler toolchain version when producing both reports. Clang's JSON AST dump is an implementation-oriented representation rather than a stable interchange schema, so pin the Clang release/build as part of that requirement and revalidate fixtures when upgrading it. Provider versions are intentionally not part of this identity because comparing provider versions is the purpose of the baseline check. A comparison is rejected as `incomparable` when these profiles differ; do not force comparisons across different consumers, compile configurations, or target contexts.
+
+Save a complete report from the earlier provider version as the baseline, then compare it with a report generated using the newer provider artifacts and the same consumer/target profile:
+
+~~~sh
+npm run compare-clang-api -- \
+  --baseline data/api-analysis/clang-baseline.json \
+  --current data/api-analysis/clang-current.json \
+  --output data/api-analysis/clang-comparison.json
+~~~
+
+The command requires complete AST extraction in both reports. It returns `failed` when a required symbol is removed or its observed declaration signature changes, `compatible` only when no such change exists and both inventories have zero unresolved and uncomparable references, and `inconclusive` when unresolved or uncomparable references remain. A profile mismatch returns `incomparable`. An added required symbol is informational. These outcomes are evidence about the analyzed consumer-required source API only; they do not establish ABI, linking, or runtime compatibility.
+
+The starter `config/clang-analysis.json` intentionally has no consumers configured. Add a consumer only after its exact source artifact and reproducible compilation database are available. An empty plan cannot produce a passing result.
