@@ -416,7 +416,7 @@ test("extracts provider type dependencies nested in C++ template arguments", () 
   assert.equal(result.references[0].kind, "RecordType");
   assert.equal(result.references[0].target_package, "@scope/provider");
   assert.equal(result.references[0].target_name, "ProviderType");
-  assert.equal(result.references[0].target_type, null);
+  assert.equal(result.references[0].target_type, "provider::ProviderType");
   assert.equal(result.references[0].declaration_kind, "CXXRecordDecl");
 });
 
