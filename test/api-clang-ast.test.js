@@ -699,3 +699,49 @@ test("keeps concept specializations unresolved when JSON AST omits ConceptRefere
     item.declaration_id === null
   ));
 });
+
+
+test("does not let a nested concept reference resolve its parent specialization", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      id: "provider-concept",
+      kind: "ConceptDecl",
+      name: "InnerConcept",
+      loc: { file: "/provider/include/concepts.hpp", line: 2, col: 1 }
+    }, {
+      kind: "FunctionTemplateDecl",
+      name: "constrained",
+      loc: { file: "/consumer/src/main.cpp", line: 5, col: 1 },
+      inner: [{
+        kind: "ConceptSpecializationExpr",
+        type: { qualType: "bool" },
+        inner: [{
+          kind: "ConceptSpecializationExpr",
+          type: { qualType: "bool" },
+          inner: [{
+            kind: "ConceptReference",
+            id: "provider-concept",
+            loc: { line: 5, col: 18 }
+          }]
+        }]
+      }]
+    }]
+  }, {
+    source: "/consumer/src/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  const unresolved = result.references.filter((item) => item.kind === "ConceptSpecializationExpr");
+  const resolved = result.references.filter((item) => item.kind === "ConceptReference");
+  assert.equal(unresolved.length, 1);
+  assert.equal(unresolved[0].target_package, null);
+  assert.equal(resolved.length, 1);
+  assert.equal(resolved[0].target_package, "@scope/provider");
+  assert.equal(resolved[0].target_name, "InnerConcept");
+});
