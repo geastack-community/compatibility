@@ -422,3 +422,89 @@ test("extracts provider type dependencies nested in C++ template arguments", () 
   assert.equal(result.references[0].declaration_kind, "CXXRecordDecl");
 });
 
+test("resolves calls to instantiated function-template declarations", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      id: "provider-function-instantiation",
+      kind: "FunctionDecl",
+      name: "convert",
+      mangledName: "_Z7convertIiET_S0_",
+      type: { qualType: "int (int)" },
+      loc: { file: "/provider/include/convert.hpp", line: 6, col: 5 }
+    }, {
+      kind: "CallExpr",
+      loc: { file: "/consumer/src/main.cpp", line: 14, col: 3 },
+      inner: [{
+        kind: "DeclRefExpr",
+        referencedDecl: {
+          id: "provider-function-instantiation",
+          kind: "FunctionDecl",
+          name: "convert",
+          mangledName: "_Z7convertIiET_S0_",
+          type: { qualType: "int (int)" }
+        }
+      }]
+    }]
+  }, {
+    source: "/consumer/src/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  assert.equal(result.references.length, 1);
+  assert.equal(result.references[0].kind, "DeclRefExpr");
+  assert.equal(result.references[0].target_package, "@scope/provider");
+  assert.equal(result.references[0].target_name, "convert");
+  assert.equal(result.references[0].declaration_kind, "FunctionDecl");
+  assert.equal(result.references[0].target_type, "int (int)");
+  assert.equal(result.references[0].target_symbol_key, "mangled:_Z7convertIiET_S0_");
+});
+
+test("resolves ConceptReference IDs to provider ConceptDecl declarations", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      id: "provider-concept",
+      kind: "ConceptDecl",
+      name: "Serializable",
+      loc: { file: "/provider/include/concepts.hpp", line: 4, col: 1 }
+    }, {
+      kind: "FunctionTemplateDecl",
+      name: "encode",
+      loc: { file: "/consumer/src/main.cpp", line: 10, col: 1 },
+      inner: [{
+        kind: "ConceptSpecializationExpr",
+        type: { qualType: "bool" },
+        inner: [{
+          kind: "ConceptReference",
+          id: "provider-concept",
+          loc: { line: 10, col: 22 },
+          range: {
+            begin: { line: 10, col: 22 },
+            end: { line: 10, col: 33 }
+          }
+        }]
+      }]
+    }]
+  }, {
+    source: "/consumer/src/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  assert.equal(result.references.length, 1);
+  assert.equal(result.references[0].kind, "ConceptReference");
+  assert.equal(result.references[0].target_package, "@scope/provider");
+  assert.equal(result.references[0].target_name, "Serializable");
+  assert.equal(result.references[0].declaration_kind, "ConceptDecl");
+});
+
