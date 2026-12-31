@@ -107,7 +107,7 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
         name: referenced.name ?? null,
         declaration_id: referenced.id ?? null,
         declaration_kind: referenced.kind ?? null,
-        declaration_type: referenced.type?.qualType ?? null,
+        declaration_type: node.type?.qualType ?? referenced.type?.qualType ?? null,
         target_symbol_key: typeof referenced.mangledName === "string"
           ? `mangled:${referenced.mangledName}`
           : null,
