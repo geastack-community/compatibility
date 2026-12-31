@@ -100,6 +100,11 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
         : null) ??
       (typeof node.referencedMemberDecl === "string"
         ? { id: node.referencedMemberDecl, kind: "MemberDecl", name: null }
+        : null) ??
+      // Clang's JSON dumper represents a concept use as a ConceptReference
+      // node whose id is the referenced ConceptDecl's pointer identity.
+      (node.kind === "ConceptReference" && typeof node.id === "string"
+        ? { id: node.id, kind: "ConceptDecl", name: null }
         : null);
     if (referenced && typeof referenced === "object") {
       references.push({
