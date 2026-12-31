@@ -216,3 +216,60 @@ test("does not attribute a symbol when any matching declaration has unknown owne
   assert.equal(result.edges[0].provider_package, null);
   assert.equal(result.edges[0].resolution, "ambiguous");
 });
+
+test("keeps overloaded declarations distinct by mangled symbol identity", () => {
+  const result = buildClangReferenceGraph([{
+    consumer_package: "@scope/consumer",
+    source: "src/main.cpp",
+    status: "extracted",
+    declarations: [
+      {
+        kind: "CXXMethodDecl",
+        name: "convert",
+        type: "int (int) const",
+        symbol_key: "mangled:_ZNK8Provider7convertEi",
+        owner_package: "@scope/provider",
+        file: "/provider/include/api.hpp",
+        line: 5,
+        column: 3
+      },
+      {
+        kind: "CXXMethodDecl",
+        name: "convert",
+        type: "double (double) const",
+        symbol_key: "mangled:_ZNK8Provider7convertEd",
+        owner_package: "@scope/provider",
+        file: "/provider/include/api.hpp",
+        line: 6,
+        column: 3
+      }
+    ],
+    references: [
+      {
+        kind: "CXXMemberCallExpr",
+        file: "/consumer/src/main.cpp",
+        line: 10,
+        column: 4,
+        target_name: "convert",
+        target_symbol_key: "mangled:_ZNK8Provider7convertEi"
+      },
+      {
+        kind: "CXXMemberCallExpr",
+        file: "/consumer/src/main.cpp",
+        line: 11,
+        column: 4,
+        target_name: "convert",
+        target_symbol_key: "mangled:_ZNK8Provider7convertEd"
+      }
+    ]
+  }]);
+
+  assert.equal(result.nodes.length, 2);
+  assert.equal(result.edges.length, 2);
+  assert.deepEqual(
+    result.edges.map((edge) => edge.target_type).sort(),
+    ["double (double) const", "int (int) const"]
+  );
+  assert.ok(result.edges.every((edge) => edge.provider_package === "@scope/provider"));
+  assert.ok(result.edges.every((edge) => edge.resolution === "cross_translation_unit"));
+});
