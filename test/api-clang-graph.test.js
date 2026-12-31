@@ -316,3 +316,53 @@ test("does not cross-link template specializations by name and type without a ma
   assert.equal(result.edges[0].resolution, "unresolved");
   assert.equal(result.summary.unresolved_references, 1);
 });
+
+test("marks locally resolved references ambiguous when another TU conflicts on the same symbol", () => {
+  const symbol = "mangled:_Z12provider_apiv";
+  const result = buildClangReferenceGraph([{
+    consumer_package: "@scope/consumer",
+    source: "src/first.cpp",
+    status: "extracted",
+    declarations: [{
+      kind: "FunctionDecl",
+      name: "provider_api",
+      type: "int ()",
+      symbol_key: symbol,
+      owner_package: "@scope/provider",
+      file: "/provider/include/api.hpp",
+      line: 4,
+      column: 1
+    }],
+    references: [{
+      kind: "CallExpr",
+      file: "/consumer/src/first.cpp",
+      line: 9,
+      column: 3,
+      target_name: "provider_api",
+      target_type: "int ()",
+      target_kind: "FunctionDecl",
+      target_symbol_key: symbol,
+      target_package: "@scope/provider"
+    }]
+  }, {
+    consumer_package: "@scope/consumer",
+    source: "src/second.cpp",
+    status: "extracted",
+    declarations: [{
+      kind: "FunctionDecl",
+      name: "provider_api",
+      type: "long ()",
+      symbol_key: symbol,
+      owner_package: "@scope/provider",
+      file: "/provider/include/api.hpp",
+      line: 4,
+      column: 1
+    }],
+    references: []
+  }]);
+
+  assert.equal(result.edges.length, 1);
+  assert.equal(result.edges[0].provider_package, null);
+  assert.equal(result.edges[0].resolution, "ambiguous");
+  assert.equal(result.summary.ambiguous_references, 1);
+});
