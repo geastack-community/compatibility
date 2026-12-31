@@ -474,6 +474,11 @@ test("resolves ConceptReference IDs to provider ConceptDecl declarations", () =>
       name: "Serializable",
       loc: { file: "/provider/include/concepts.hpp", line: 4, col: 1 }
     }, {
+      id: "provider-concept-argument",
+      kind: "CXXRecordDecl",
+      name: "Payload",
+      loc: { file: "/provider/include/payload.hpp", line: 2, col: 1 }
+    }, {
       kind: "FunctionTemplateDecl",
       name: "encode",
       loc: { file: "/consumer/src/main.cpp", line: 10, col: 1 },
@@ -487,7 +492,20 @@ test("resolves ConceptReference IDs to provider ConceptDecl declarations", () =>
           range: {
             begin: { line: 10, col: 22 },
             end: { line: 10, col: 33 }
-          }
+          },
+          templateArgsAsWritten: [{
+            kind: "TemplateArgument",
+            type: { qualType: "provider::Payload" },
+            inner: [{
+              kind: "RecordType",
+              type: { qualType: "provider::Payload" },
+              decl: {
+                id: "provider-concept-argument",
+                kind: "CXXRecordDecl",
+                name: "Payload"
+              }
+            }]
+          }]
         }]
       }]
     }]
@@ -501,10 +519,14 @@ test("resolves ConceptReference IDs to provider ConceptDecl declarations", () =>
     ]
   });
 
-  assert.equal(result.references.length, 1);
-  assert.equal(result.references[0].kind, "ConceptReference");
-  assert.equal(result.references[0].target_package, "@scope/provider");
-  assert.equal(result.references[0].target_name, "Serializable");
-  assert.equal(result.references[0].declaration_kind, "ConceptDecl");
+  assert.equal(result.references.length, 2);
+  const conceptReference = result.references.find((item) => item.kind === "ConceptReference");
+  const argumentReference = result.references.find((item) => item.kind === "RecordType");
+  assert.equal(conceptReference.target_package, "@scope/provider");
+  assert.equal(conceptReference.target_name, "Serializable");
+  assert.equal(conceptReference.declaration_kind, "ConceptDecl");
+  assert.equal(argumentReference.target_package, "@scope/provider");
+  assert.equal(argumentReference.target_name, "Payload");
+  assert.equal(argumentReference.declaration_kind, "CXXRecordDecl");
 });
 
