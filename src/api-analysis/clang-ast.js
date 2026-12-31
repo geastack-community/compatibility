@@ -4,8 +4,10 @@ const DECLARATION_KINDS = new Set([
   "FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl",
   "CXXConversionDecl", "VarDecl", "FieldDecl", "ParmVarDecl", "RecordDecl",
   "CXXRecordDecl", "EnumDecl", "EnumConstantDecl", "TypedefDecl", "TypeAliasDecl",
-  "NamespaceDecl", "ClassTemplateDecl", "FunctionTemplateDecl",
-  "TypeAliasTemplateDecl", "ConceptDecl"
+  "NamespaceDecl", "ClassTemplateDecl", "ClassTemplateSpecializationDecl",
+  "ClassTemplatePartialSpecializationDecl", "FunctionTemplateDecl",
+  "VarTemplateDecl", "VarTemplateSpecializationDecl", "VarTemplatePartialSpecializationDecl",
+  "TypeAliasTemplateDecl", "CXXDeductionGuideDecl", "ConceptDecl"
 ]);
 
 function sourceLocation(node, fallback, cwd, context) {
