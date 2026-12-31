@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { buildClangReferenceGraph } from "../src/api-analysis/clang-graph.js";
 import {
   buildClangConsumerApiSurface,
   compareClangConsumerApiSurfaces
