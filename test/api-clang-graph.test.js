@@ -273,3 +273,46 @@ test("keeps overloaded declarations distinct by mangled symbol identity", () => 
   assert.ok(result.edges.every((edge) => edge.provider_package === "@scope/provider"));
   assert.ok(result.edges.every((edge) => edge.resolution === "cross_translation_unit"));
 });
+
+test("does not cross-link template specializations by name and type without a mangled identity", () => {
+  const result = buildClangReferenceGraph([{
+    consumer_package: "@scope/consumer",
+    source: "src/main.cpp",
+    status: "extracted",
+    declarations: [{
+      kind: "ClassTemplateSpecializationDecl",
+      name: "Box",
+      type: "Box<int>",
+      symbol_key: null,
+      owner_package: "@scope/provider",
+      file: "/provider/include/box.hpp",
+      line: 8,
+      column: 1
+    }, {
+      kind: "ClassTemplateSpecializationDecl",
+      name: "Box",
+      type: "Box<double>",
+      symbol_key: null,
+      owner_package: "@scope/provider",
+      file: "/provider/include/box.hpp",
+      line: 9,
+      column: 1
+    }],
+    references: [{
+      kind: "TemplateRef",
+      file: "/consumer/src/main.cpp",
+      line: 4,
+      column: 3,
+      target_name: "Box",
+      target_type: "Box<int>",
+      target_symbol_key: null,
+      target_package: null
+    }]
+  }]);
+
+  assert.equal(result.nodes.length, 2);
+  assert.equal(result.edges.length, 1);
+  assert.equal(result.edges[0].provider_package, null);
+  assert.equal(result.edges[0].resolution, "unresolved");
+  assert.equal(result.summary.unresolved_references, 1);
+});
