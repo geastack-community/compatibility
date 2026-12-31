@@ -234,3 +234,54 @@ test("uses macro expansion coordinates and ownership rather than spelling locati
   assert.equal(result.declarations[0].column, 2);
   assert.equal(result.declarations[0].owner_package, "@scope/consumer");
 });
+
+test("extracts class and variable template specialization declarations", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      kind: "ClassTemplateSpecializationDecl",
+      name: "Box",
+      type: { qualType: "Box<int>" },
+      loc: { file: "/provider/include/box.hpp", line: 8, col: 1 }
+    }, {
+      kind: "ClassTemplatePartialSpecializationDecl",
+      name: "Box",
+      type: { qualType: "Box<T *>" },
+      loc: { line: 14, col: 1 }
+    }, {
+      kind: "VarTemplateSpecializationDecl",
+      name: "default_value",
+      type: { qualType: "const int" },
+      loc: { line: 20, col: 1 }
+    }, {
+      kind: "VarTemplatePartialSpecializationDecl",
+      name: "default_value",
+      type: { qualType: "const T *" },
+      loc: { line: 24, col: 1 }
+    }]
+  }, {
+    source: "/consumer/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  assert.equal(result.declarations.length, 4);
+  assert.deepEqual(
+    result.declarations.map((item) => item.kind).sort(),
+    [
+      "ClassTemplatePartialSpecializationDecl",
+      "ClassTemplateSpecializationDecl",
+      "VarTemplatePartialSpecializationDecl",
+      "VarTemplateSpecializationDecl"
+    ]
+  );
+  assert.ok(result.declarations.every((item) => item.owner_package === "@scope/provider"));
+  assert.deepEqual(
+    result.declarations.map((item) => item.type).sort(),
+    ["Box<T *>", "Box<int>", "const T *", "const int"]
+  );
+});
