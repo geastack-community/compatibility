@@ -635,3 +635,67 @@ test("extracts provider dependencies from all C++20 requires-expression requirem
   assert.ok(result.references.filter((item) => item.target_name === "inspect")
     .every((item) => item.target_symbol_key === "mangled:_ZN8Provider7inspectEv"));
 });
+
+test("keeps concept specializations unresolved when JSON AST omits ConceptReference identity", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      id: "provider-concept-identity",
+      kind: "ConceptDecl",
+      name: "Sortable",
+      loc: { file: "/provider/include/sortable.hpp", line: 2, col: 1 }
+    }, {
+      kind: "FunctionTemplateDecl",
+      name: "constrained",
+      loc: { file: "/consumer/src/main.cpp", line: 4, col: 1 },
+      inner: [{
+        kind: "TemplateTypeParmDecl",
+        inner: [{
+          kind: "ConceptSpecializationExpr",
+          type: { qualType: "bool" },
+          inner: [{
+            kind: "ImplicitConceptSpecializationDecl",
+            inner: []
+          }]
+        }]
+      }, {
+        kind: "FunctionDecl",
+        name: "constrained",
+        type: { qualType: "void (T)" },
+        inner: [{
+          kind: "ConceptSpecializationExpr",
+          type: { qualType: "bool" },
+          inner: [{
+            kind: "ImplicitConceptSpecializationDecl",
+            inner: []
+          }]
+        }]
+      }, {
+        kind: "NonTypeTemplateParmDecl",
+        inner: [{
+          kind: "ConceptSpecializationExpr",
+          type: { qualType: "bool" },
+          inner: [{
+            kind: "ImplicitConceptSpecializationDecl",
+            inner: []
+          }]
+        }]
+      }]
+    }]
+  }, {
+    source: "/consumer/src/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  assert.equal(result.references.length, 3);
+  assert.ok(result.references.every((item) =>
+    item.kind === "ConceptSpecializationExpr" &&
+    item.target_package === null &&
+    item.declaration_id === null
+  ));
+});
