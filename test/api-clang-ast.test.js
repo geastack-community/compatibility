@@ -73,6 +73,39 @@ test("extracts declarations and resolves references to provider package ownershi
   assert.ok(result.references.every((item) => item.file === "/workspace/consumer/src/main.cpp"));
 });
 
+test("resolves referencedMemberDecl IDs to method declarations", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      id: "provider-method",
+      kind: "CXXMethodDecl",
+      name: "render",
+      mangledName: "_ZNK8Provider6renderEv",
+      type: { qualType: "void () const" },
+      loc: { file: "/provider/include/api.hpp", line: 6, col: 3 }
+    }, {
+      kind: "CXXMemberCallExpr",
+      loc: { file: "/consumer/src/main.cpp", line: 12, col: 5 },
+      referencedMemberDecl: "provider-method"
+    }]
+  }, {
+    source: "/consumer/src/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  assert.equal(result.references.length, 1);
+  assert.equal(result.references[0].target_package, "@scope/provider");
+  assert.equal(result.references[0].target_name, "render");
+  assert.equal(result.references[0].declaration_kind, "CXXMethodDecl");
+  assert.equal(result.references[0].target_type, "void () const");
+  assert.equal(result.references[0].target_symbol_key, "mangled:_ZNK8Provider6renderEv");
+});
+
 test("ignores implicit declarations and keeps unresolved references explicit", () => {
   const result = extractClangAst({
     kind: "TranslationUnitDecl",
