@@ -572,7 +572,7 @@ test("extracts provider dependencies from all C++20 requires-expression requirem
             }]
           },
           {
-            kind: "SimpleRequirement",
+            kind: "ExprRequirement",
             inner: [{
               kind: "CallExpr",
               referencedDecl: {
