@@ -207,3 +207,37 @@ test("excludes references to declarations owned by the consumer package", () => 
   assert.equal(result.entries[0].name, "external_api");
   assert.equal(result.unresolved.length, 0);
 });
+
+
+test("keeps omitted concept identities inconclusive through graph and API comparison", () => {
+  const graph = buildClangReferenceGraph([{
+    consumer_package: "@scope/consumer",
+    source: "src/main.cpp",
+    status: "extracted",
+    declarations: [],
+    references: [{
+      kind: "ConceptSpecializationExpr",
+      name: null,
+      declaration_id: null,
+      declaration_kind: null,
+      declaration_type: "bool",
+      target_symbol_key: null,
+      target_package: null,
+      file: "/consumer/src/main.cpp",
+      line: 12,
+      column: 8
+    }]
+  }]);
+
+  assert.equal(graph.summary.unresolved_references, 1);
+  assert.equal(graph.edges[0].resolution, "unresolved");
+
+  const baseline = surface([]);
+  const current = {
+    ...surface([]),
+    unresolved: buildClangConsumerApiSurface(graph).unresolved
+  };
+  const comparison = compareClangConsumerApiSurfaces(baseline, current);
+  assert.equal(comparison.status, "inconclusive");
+  assert.equal(comparison.summary.removed, 0);
+});
