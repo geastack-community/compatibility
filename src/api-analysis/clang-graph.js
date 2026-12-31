@@ -91,7 +91,7 @@ export function buildClangReferenceGraph(astTranslationUnits = []) {
     let resolution = targetPackage ? "translation_unit" : "unresolved";
     let candidates = [];
 
-    if (!targetPackage && reference.target_symbol_key) {
+    if (reference.target_symbol_key) {
       candidates = declarationsBySymbol.get(reference.target_symbol_key) ?? [];
       const owners = [...new Set(candidates.map((item) => item.owner_package).filter(Boolean))];
       const variants = new Set(candidates.map((item) =>
@@ -99,7 +99,14 @@ export function buildClangReferenceGraph(astTranslationUnits = []) {
       ));
       // A symbol candidate without package ownership prevents a unique
       // provider attribution: it may belong to an untracked package or SDK.
-      if (candidates.length > 0 && candidates.every((item) => item.owner_package) &&
+      // Check even locally resolved references: a conflicting declaration in
+      // another translation unit must not be hidden by the local AST ID.
+      if (candidates.length > 0 &&
+        (owners.length > 1 || variants.size > 1 || candidates.some((item) => !item.owner_package))) {
+        targetPackage = null;
+        resolution = "ambiguous";
+      } else if (!targetPackage && candidates.length > 0 &&
+        candidates.every((item) => item.owner_package) &&
         owners.length === 1 && variants.size === 1) {
         targetPackage = owners[0];
         const target = candidates.find((item) => item.owner_package === targetPackage);
@@ -107,9 +114,6 @@ export function buildClangReferenceGraph(astTranslationUnits = []) {
         targetType = target?.type ?? targetType;
         targetKind = target?.kind ?? targetKind;
         resolution = "cross_translation_unit";
-      } else if (candidates.length > 0 &&
-        (owners.length > 1 || variants.size > 1 || candidates.some((item) => !item.owner_package))) {
-        resolution = "ambiguous";
       }
     }
 
