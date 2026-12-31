@@ -75,6 +75,39 @@ test("merges declarations and resolves references across translation units by ma
   assert.equal(result.edges[0].resolution, "cross_translation_unit");
 });
 
+test("enriches sparse cross-TU references with the resolved declaration kind", () => {
+  const result = buildClangReferenceGraph([{
+    consumer_package: "@scope/consumer",
+    source: "src/main.cpp",
+    status: "extracted",
+    declarations: [{
+      kind: "CXXMethodDecl",
+      name: "render",
+      type: "void () const",
+      symbol_key: "mangled:_ZNK8Provider6renderEv",
+      owner_package: "@scope/provider",
+      file: "/provider/include/api.hpp"
+    }],
+    references: [{
+      kind: "CXXMemberCallExpr",
+      file: "/consumer/src/main.cpp",
+      line: 10,
+      column: 4,
+      target_name: "render",
+      target_symbol_key: "mangled:_ZNK8Provider6renderEv",
+      target_package: null,
+      declaration_kind: null,
+      target_type: null
+    }]
+  }]);
+
+  assert.equal(result.edges.length, 1);
+  assert.equal(result.edges[0].provider_package, "@scope/provider");
+  assert.equal(result.edges[0].target_kind, "CXXMethodDecl");
+  assert.equal(result.edges[0].target_type, "void () const");
+  assert.equal(result.edges[0].resolution, "cross_translation_unit");
+});
+
 test("does not guess when a mangled symbol is declared by multiple provider packages", () => {
   const declaration = (pkg) => ({
     kind: "FunctionDecl",
