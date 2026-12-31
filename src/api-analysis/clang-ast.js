@@ -118,6 +118,34 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
       });
     }
 
+    // Clang represents C++ base classes as CXXBaseSpecifier entries rather
+    // than ordinary referencedDecl nodes. Preserve each inheritance edge,
+    // but do not resolve it by a printed type name: aliases, namespaces and
+    // template arguments can make that guess unsound.
+    if (node.kind === "CXXRecordDecl" || node.kind === "ClassTemplateSpecializationDecl" ||
+      node.kind === "ClassTemplatePartialSpecializationDecl") {
+      for (const base of node.bases ?? []) {
+        const baseType = base?.type?.qualType ?? base?.type?.desugaredQualType ?? null;
+        if (!baseType) continue;
+        references.push({
+          kind: "CXXBaseSpecifier",
+          name: baseType,
+          declaration_id: base.typeAliasDeclId ?? null,
+          declaration_kind: "CXXRecordDecl",
+          declaration_type: baseType,
+          target_symbol_key: null,
+          target_package: null,
+          target_name: baseType,
+          target_type: baseType,
+          file: location.file,
+          line: location.line,
+          column: location.column,
+          access: base.access ?? base.writtenAccess ?? null,
+          is_virtual: base.isVirtual === true
+        });
+      }
+    }
+
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) {
         for (const child of value) visit(child);
