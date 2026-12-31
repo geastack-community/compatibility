@@ -63,6 +63,16 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
   const declarationById = new Map();
   const locationContext = { lastFile: source };
 
+  function containsConceptReference(node) {
+    if (!node || typeof node !== "object") return false;
+    if (node.kind === "ConceptReference") return true;
+    return Object.values(node).some((value) =>
+      Array.isArray(value)
+        ? value.some(containsConceptReference)
+        : value && typeof value === "object" && containsConceptReference(value)
+    );
+  }
+
   function visit(node) {
     if (!node || typeof node !== "object") return;
     // Clang JSON AST omits repeated file names from source locations. Advance
@@ -94,6 +104,26 @@ export function extractClangAst(ast, { source, cwd = ".", consumerPackage, packa
     // a using-declaration. Its target is the canonical declaration being
     // exposed; treating it as a reference preserves provider attribution
     // without inventing a separate API symbol for the alias.
+    // Clang's JSON AST traversal visits a ConceptSpecializationExpr's
+    // implicit specialization declaration and template arguments, but does
+    // not necessarily serialize the ConceptReference that identifies the
+    // named concept. Preserve that missing semantic edge as unresolved rather
+    // than silently treating the constraint as dependency-free.
+    if (node.kind === "ConceptSpecializationExpr" && !containsConceptReference(node)) {
+      references.push({
+        kind: "ConceptSpecializationExpr",
+        name: null,
+        declaration_id: null,
+        declaration_kind: null,
+        declaration_type: node.type?.qualType ?? null,
+        target_symbol_key: null,
+        target_package: null,
+        file: location.file,
+        line: location.line,
+        column: location.column
+      });
+    }
+
     const referenced = node.referencedDecl ?? node.decl ??
       (node.kind === "UsingShadowDecl" && node.target && typeof node.target === "object"
         ? node.target
