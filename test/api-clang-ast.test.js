@@ -330,3 +330,44 @@ test("resolves UsingShadowDecl targets to the canonical provider declaration", (
   assert.equal(result.references[0].declaration_kind, "CXXMethodDecl");
   assert.equal(result.references[0].target_symbol_key, "mangled:_ZN8Provider6renderEv");
 });
+
+
+test("records C++ base-class dependencies without guessing provider ownership", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      id: "provider-base",
+      kind: "CXXRecordDecl",
+      name: "ProviderBase",
+      loc: { file: "/provider/include/base.hpp", line: 3, col: 1 }
+    }, {
+      id: "consumer-derived",
+      kind: "CXXRecordDecl",
+      name: "ConsumerDerived",
+      loc: { file: "/consumer/src/main.cpp", line: 8, col: 1 },
+      bases: [{
+        access: "public",
+        isVirtual: false,
+        type: { qualType: "ProviderBase" }
+      }]
+    }]
+  }, {
+    source: "/consumer/src/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  assert.equal(result.references.length, 1);
+  assert.equal(result.references[0].kind, "CXXBaseSpecifier");
+  assert.equal(result.references[0].target_name, "ProviderBase");
+  assert.equal(result.references[0].target_type, "ProviderBase");
+  assert.equal(result.references[0].declaration_kind, "CXXRecordDecl");
+  assert.equal(result.references[0].target_package, null);
+  assert.equal(result.references[0].access, "public");
+  assert.equal(result.references[0].is_virtual, false);
+  assert.equal(result.summary.unresolved_reference_targets, 1);
+});
