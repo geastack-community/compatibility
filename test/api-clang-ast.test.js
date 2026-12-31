@@ -371,3 +371,52 @@ test("records C++ base-class dependencies without guessing provider ownership", 
   assert.equal(result.references[0].is_virtual, false);
   assert.equal(result.summary.unresolved_reference_targets, 1);
 });
+
+test("extracts provider type dependencies nested in C++ template arguments", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      id: "provider-type",
+      kind: "CXXRecordDecl",
+      name: "ProviderType",
+      loc: { file: "/provider/include/types.hpp", line: 3, col: 8 }
+    }, {
+      kind: "ClassTemplateSpecializationDecl",
+      name: "Box",
+      loc: { file: "/consumer/src/main.cpp", line: 12, col: 1 },
+      inner: [{
+        kind: "TemplateArgument",
+        type: { qualType: "provider::ProviderType *" },
+        inner: [{
+          kind: "PointerType",
+          type: { qualType: "provider::ProviderType *" },
+          inner: [{
+            kind: "RecordType",
+            type: { qualType: "provider::ProviderType" },
+            decl: {
+              id: "provider-type",
+              kind: "CXXRecordDecl",
+              name: "ProviderType"
+            }
+          }]
+        }]
+      }]
+    }]
+  }, {
+    source: "/consumer/src/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  assert.equal(result.references.length, 1);
+  assert.equal(result.references[0].kind, "RecordType");
+  assert.equal(result.references[0].target_package, "@scope/provider");
+  assert.equal(result.references[0].target_name, "ProviderType");
+  assert.equal(result.references[0].target_type, null);
+  assert.equal(result.references[0].declaration_kind, "CXXRecordDecl");
+});
+
