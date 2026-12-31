@@ -83,6 +83,7 @@ Use Clang semantic analysis with the real compilation context.
 - Analyze actual consumer translation units, including the headers they include.
 - Resolve included files to the selected provider package artifact and record the owning package.
 - Use Clang AST/source locations for semantic references and diagnostics.
+- Treat `UsingShadowDecl` as a reference to its canonical `target` declaration; do not inventory the using-alias itself as an independent provider symbol.
 - Treat conditional-compilation branches as distinct target/configuration contexts; do not assume one build covers all macros or platforms.
 - Resolve cross-translation-unit references only through stable Clang mangled identities. Do not infer template-specialization or overload identity from a name and printed type alone; references without a stable identity remain unresolved or uncomparable.
 - Check all declarations sharing a mangled identity for ownership and signature conflicts, including references already resolved by a local AST declaration ID. A conflicting declaration in another translation unit makes the reference ambiguous rather than allowing the local resolution to hide the conflict.
