@@ -530,3 +530,108 @@ test("resolves ConceptReference IDs to provider ConceptDecl declarations", () =>
   assert.equal(argumentReference.declaration_kind, "CXXRecordDecl");
 });
 
+test("extracts provider dependencies from all C++20 requires-expression requirement forms", () => {
+  const result = extractClangAst({
+    kind: "TranslationUnitDecl",
+    inner: [{
+      id: "provider-required-type",
+      kind: "CXXRecordDecl",
+      name: "RequiredType",
+      loc: { file: "/provider/include/requirements.hpp", line: 3, col: 1 }
+    }, {
+      id: "provider-required-call",
+      kind: "CXXMethodDecl",
+      name: "inspect",
+      mangledName: "_ZN8Provider7inspectEv",
+      type: { qualType: "void ()" },
+      loc: { file: "/provider/include/requirements.hpp", line: 5, col: 3 }
+    }, {
+      id: "provider-return-concept",
+      kind: "ConceptDecl",
+      name: "ValidResult",
+      loc: { file: "/provider/include/requirements.hpp", line: 8, col: 1 }
+    }, {
+      id: "provider-nested-concept",
+      kind: "ConceptDecl",
+      name: "Enabled",
+      loc: { file: "/provider/include/requirements.hpp", line: 10, col: 1 }
+    }, {
+      kind: "FunctionTemplateDecl",
+      name: "consume",
+      loc: { file: "/consumer/src/main.cpp", line: 14, col: 1 },
+      inner: [{
+        kind: "RequiresExpr",
+        loc: { line: 14, col: 20 },
+        inner: [
+          {
+            kind: "TypeRequirement",
+            inner: [{
+              kind: "RecordType",
+              type: { qualType: "provider::RequiredType" },
+              decl: { id: "provider-required-type", kind: "CXXRecordDecl", name: "RequiredType" }
+            }]
+          },
+          {
+            kind: "SimpleRequirement",
+            inner: [{
+              kind: "CallExpr",
+              referencedDecl: {
+                id: "provider-required-call",
+                kind: "CXXMethodDecl",
+                name: "inspect"
+              }
+            }]
+          },
+          {
+            kind: "CompoundRequirement",
+            inner: [{
+              kind: "CallExpr",
+              referencedDecl: {
+                id: "provider-required-call",
+                kind: "CXXMethodDecl",
+                name: "inspect"
+              }
+            }, {
+              kind: "ConceptSpecializationExpr",
+              inner: [{
+                kind: "ConceptReference",
+                id: "provider-return-concept",
+                loc: { line: 16, col: 9 }
+              }]
+            }]
+          },
+          {
+            kind: "NestedRequirement",
+            inner: [{
+              kind: "ConceptSpecializationExpr",
+              inner: [{
+                kind: "ConceptReference",
+                id: "provider-nested-concept",
+                loc: { line: 17, col: 9 }
+              }]
+            }]
+          }
+        ]
+      }]
+    }]
+  }, {
+    source: "/consumer/src/main.cpp",
+    cwd: "/consumer",
+    consumerPackage: "@scope/consumer",
+    packageRoots: [
+      { package: "@scope/consumer", paths: ["/consumer"] },
+      { package: "@scope/provider", paths: ["/provider"] }
+    ]
+  });
+
+  assert.equal(result.references.length, 5);
+  assert.deepEqual(
+    result.references.map((item) => item.target_name).sort(),
+    ["Enabled", "RequiredType", "ValidResult", "inspect", "inspect"]
+  );
+  assert.ok(result.references.every((item) => item.target_package === "@scope/provider"));
+  assert.equal(result.references.filter((item) => item.kind === "ConceptReference").length, 2);
+  assert.equal(result.references.find((item) => item.target_name === "RequiredType").kind, "RecordType");
+  assert.ok(result.references.filter((item) => item.target_name === "inspect")
+    .every((item) => item.target_symbol_key === "mangled:_ZN8Provider7inspectEv"));
+});
